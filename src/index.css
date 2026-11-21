@@ -1,0 +1,195 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #8aa2ff;
+  --color-brand-500: #6b86f7;
+  --color-brand-600: #4f6ef7;
+  --color-brand-700: #3f57d6;
+  --color-brand-800: #3346ab;
+
+  --color-accent-50: #fdf0f2;
+  --color-accent-100: #fbdde1;
+  --color-accent-200: #f6bcc4;
+  --color-accent-300: #ff8f9c;
+  --color-accent-400: #f37383;
+  --color-accent-500: #e8616f;
+  --color-accent-600: #d94a5a;
+  --color-accent-700: #b83848;
+
+  --color-ink-50: #f7f8fc;
+  --color-ink-100: #eef0f6;
+  --color-ink-200: #e6e9f2;
+  --color-ink-300: #cbd1de;
+  --color-ink-400: #94a3b8;
+  --color-ink-500: #6b7280;
+  --color-ink-600: #4b5563;
+  --color-ink-700: #333b4a;
+  --color-ink-800: #1e2430;
+  --color-ink-900: #151a23;
+
+  --color-surface: #ffffff;
+  --color-surface-alt: #f7f8fc;
+  --color-surface-dark: #151a23;
+  --color-surface-dark-alt: #1b212c;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-ink-50 text-ink-700 leading-relaxed transition-colors duration-200;
+  }
+
+  .dark body {
+    @apply bg-ink-900 text-ink-200;
+  }
+
+  ::selection {
+    @apply bg-brand-200 text-brand-800;
+  }
+
+  .dark ::selection {
+    @apply bg-brand-600/40 text-white;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-ink-300 rounded-full border-2 border-solid border-transparent bg-clip-content;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-ink-400;
+  }
+
+  .dark ::-webkit-scrollbar-thumb {
+    @apply bg-ink-700;
+  }
+
+  .dark ::-webkit-scrollbar-thumb:hover {
+    @apply bg-ink-600;
+  }
+}
+
+@layer components {
+  .surface {
+    @apply bg-white dark:bg-surface-dark-alt border border-ink-200/80 dark:border-ink-700/80 rounded-2xl shadow-sm;
+  }
+
+  .surface-muted {
+    @apply bg-ink-50 dark:bg-ink-900 border border-ink-200/80 dark:border-ink-700/80 rounded-2xl;
+  }
+
+  .field {
+    @apply w-full px-3.5 py-2 rounded-xl bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-700 text-xs font-normal text-ink-700 dark:text-ink-100 placeholder-ink-400 focus:outline-none focus:ring-2 focus:ring-brand-500/40 focus:border-brand-400 shadow-sm transition;
+  }
+
+  .btn-primary {
+    @apply px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 active:bg-brand-800 text-xs font-medium text-white shadow-sm transition;
+  }
+
+  .btn-secondary {
+    @apply px-4 py-2 rounded-xl bg-ink-100 hover:bg-ink-200 dark:bg-ink-700 dark:hover:bg-ink-600 text-xs font-medium text-ink-700 dark:text-ink-100 transition;
+  }
+
+  .btn-ghost {
+    @apply px-3 py-1.5 rounded-xl bg-ink-100/80 hover:bg-ink-200/80 text-xs font-medium text-ink-600 border border-ink-200/80 dark:bg-ink-700/80 dark:hover:bg-ink-600 dark:text-ink-200 dark:border-ink-600 transition;
+  }
+
+  .btn-danger {
+    @apply px-2.5 py-1 rounded-lg bg-accent-50 hover:bg-accent-100 text-xs font-medium text-accent-700 border border-accent-200 dark:bg-accent-500/10 dark:hover:bg-accent-500/20 dark:text-accent-300 dark:border-accent-500/30 transition;
+  }
+
+  /* Tabel lebih lembut tanpa uppercase kaku */
+  .data-table {
+    @apply w-full text-left text-xs text-ink-700 dark:text-ink-200;
+  }
+
+  .data-table thead {
+    @apply bg-ink-50/70 dark:bg-ink-900/70 text-[11px] font-medium tracking-normal text-ink-500 dark:text-ink-400 border-b border-ink-200/80 dark:border-ink-700;
+  }
+
+  .data-table tbody {
+    @apply divide-y divide-ink-100 dark:divide-ink-700/70;
+  }
+
+  .data-table tbody tr {
+    @apply hover:bg-ink-50/70 dark:hover:bg-ink-800/60 transition;
+  }
+
+  /* Judul halaman lebih soft */
+  .page-title {
+    @apply text-lg font-semibold text-ink-800 dark:text-ink-100 tracking-tight;
+  }
+
+  .page-subtitle {
+    @apply text-xs font-normal text-ink-500 dark:text-ink-400 mt-1 leading-relaxed;
+  }
+
+  /* Badge tanpa ALL-CAPS agar ramah dibaca */
+  .badge-neutral {
+    @apply px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-ink-100 text-ink-600 border border-ink-200/80 dark:bg-ink-700 dark:text-ink-200 dark:border-ink-600;
+  }
+
+  .badge-brand {
+    @apply px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-brand-50 text-brand-700 border border-brand-200/80 dark:bg-brand-600/15 dark:text-brand-300 dark:border-brand-600/40;
+  }
+
+  .badge-danger {
+    @apply px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-accent-50 text-accent-700 border border-accent-200/80 dark:bg-accent-500/15 dark:text-accent-300 dark:border-accent-500/40;
+  }
+
+  .badge-success {
+    @apply px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/40;
+  }
+
+  .badge-warning {
+    @apply px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/40;
+  }
+
+  .tab-active {
+    @apply font-medium text-brand-700 border-b-2 border-brand-600 dark:text-brand-300 dark:border-brand-400;
+  }
+
+  .tab-idle {
+    @apply font-normal text-ink-500 border-b-2 border-transparent hover:text-ink-800 dark:text-ink-400 dark:hover:text-ink-100;
+  }
+
+  .counter-pill {
+    @apply px-2 py-0.5 rounded-full text-[11px] font-medium tabular-nums bg-ink-100 text-ink-600 border border-ink-200/80 dark:bg-ink-700 dark:text-ink-200 dark:border-ink-600;
+  }
+  
+  aside nav::-webkit-scrollbar {
+    width: 5px;
+  }
+
+  aside nav::-webkit-scrollbar-thumb {
+    @apply bg-ink-300/70 rounded-full border-0;
+  }
+
+  .dark aside nav::-webkit-scrollbar-thumb {
+    @apply bg-ink-700/80;
+  }
+}
