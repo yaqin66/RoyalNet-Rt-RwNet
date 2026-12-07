@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+﻿import { useState, useEffect } from 'react';
 import { useAuth } from '../auth/AuthContext';
 
 export interface SubMenuItem {
@@ -107,6 +107,7 @@ export function Sidebar({
       permission: 'network:read',
       children: [
         { id: 'network', label: 'MikroTik Core & BNG', permission: 'network:read' },
+        { id: 'network-monitor', label: 'Monitoring Telemetri', permission: 'network:read' },
         { id: 'olt', label: 'OLT & Redaman Optik', permission: 'olt:read' },
         { id: 'topology-gis', label: 'Peta Topologi & ODP (GIS)', permission: 'olt:read' },
         { id: 'inventory', label: 'Stok & Perangkat', permission: 'inventory:read' },

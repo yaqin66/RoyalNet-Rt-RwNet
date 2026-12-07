@@ -7,6 +7,7 @@ import { CustomersPage } from '../pages/CustomersPage';
 import { InvoicesPage } from '../pages/InvoicesPage';
 import { PaymentsPage } from '../pages/PaymentsPage';
 import { NetworkPage } from '../pages/NetworkPage';
+import { NetworkMonitorPage } from '../pages/NetworkMonitorPage';
 import { PppoePage } from '../pages/PppoePage';
 import { SuspensionsPage } from '../pages/SuspensionsPage';
 import { SpeedBoostPage } from '../pages/SpeedBoostPage';
@@ -25,6 +26,7 @@ const MENU_TO_PATH: Record<string, string> = {
   invoices: '/daftartagihan',
   payments: '/riwayatpembayaran',
   network: '/mikrotik',
+  'network-monitor': '/telemetri',
   pppoe: '/sesiaktif',
   'pppoe-traffic': '/trafficmonitor',
   'pppoe-suspensions': '/isolir',
@@ -94,6 +96,8 @@ export function DashboardLayout() {
         return <PaymentsPage />;
       case 'network':
         return <NetworkPage />;
+      case 'network-monitor':
+        return <NetworkMonitorPage />;
       case 'pppoe':
         return <PppoePage initialTab="active" />;
       case 'pppoe-traffic':
@@ -151,7 +155,7 @@ export function DashboardLayout() {
 
   return (
     <div className="h-screen overflow-hidden bg-ink-50 dark:bg-ink-900 text-ink-700 dark:text-ink-200 flex flex-col transition-colors duration-200">
-      <Navbar />
+      <Navbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
       <div className="flex flex-1 min-h-0 min-w-0 overflow-hidden">
         <Sidebar
           activeMenu={activeMenu}
@@ -160,7 +164,7 @@ export function DashboardLayout() {
           onCloseMobile={() => setMobileMenuOpen(false)}
         />
         <main className="flex-1 min-w-0 h-full overflow-y-auto">
-          <div className="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
+          <div className="p-4 sm:p-6 lg:px-7 lg:py-6 w-full">
             {renderContent()}
           </div>
         </main>

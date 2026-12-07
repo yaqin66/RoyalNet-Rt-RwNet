@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { LoginPage } from './pages/LoginPage';
@@ -7,9 +7,29 @@ import { PortalPage } from './pages/PortalPage';
 import { AgentPortalPage } from './pages/AgentPortalPage';
 
 const PORTAL_PROFILE_STORAGE_KEY = 'royalnet_portal_profile';
+const LAST_ACTIVE_STORAGE_KEY = 'royalnet_staff_last_active_at';
+const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 menit
+
+function navigateToPortalHash() {
+  if (typeof window === 'undefined') return;
+  try {
+    window.history.replaceState(null, '', '/#portal');
+  } catch {
+    window.location.hash = 'portal';
+  }
+}
+
+function clearPortalHash() {
+  if (typeof window === 'undefined') return;
+  try {
+    window.history.replaceState(null, '', '/');
+  } catch {
+    window.location.hash = '';
+  }
+}
 
 function MainRouter() {
-  const { user, loading } = useAuth();
+  const { user, loading, logout } = useAuth();
   const [isPortalMode, setIsPortalMode] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return (
@@ -27,6 +47,12 @@ function MainRouter() {
     );
   });
 
+  const enterPortalMode = useCallback(() => {
+    navigateToPortalHash();
+    setIsPortalMode(true);
+    setIsAgentPortalMode(false);
+  }, []);
+
   useEffect(() => {
     const handleHash = () => {
       if (window.location.hash === '#portal' || window.location.pathname.startsWith('/portal')) {
@@ -41,6 +67,77 @@ function MainRouter() {
     return () => window.removeEventListener('hashchange', handleHash);
   }, []);
 
+  // Auto-logout jika tidak ada aktivitas selama 30 menit saat sesi staf aktif
+  useEffect(() => {
+    if (!user || loading || typeof window === 'undefined') return;
+
+    const recordActivity = () => {
+      try {
+        window.localStorage.setItem(LAST_ACTIVE_STORAGE_KEY, String(Date.now()));
+      } catch {
+        // abaikan jika storage tidak tersedia
+      }
+    };
+
+    const enforceIdleTimeout = () => {
+      try {
+        const raw = window.localStorage.getItem(LAST_ACTIVE_STORAGE_KEY);
+        const lastActive = raw ? Number(raw) : Date.now();
+        if (Number.isFinite(lastActive) && Date.now() - lastActive >= IDLE_TIMEOUT_MS) {
+          window.localStorage.removeItem(LAST_ACTIVE_STORAGE_KEY);
+          void logout();
+        }
+      } catch {
+        // abaikan jika storage tidak tersedia
+      }
+    };
+
+    if (!window.localStorage.getItem(LAST_ACTIVE_STORAGE_KEY)) {
+      recordActivity();
+    } else {
+      enforceIdleTimeout();
+    }
+
+    const activityEvents: (keyof WindowEventMap)[] = [
+      'mousemove',
+      'mousedown',
+      'keydown',
+      'scroll',
+      'touchstart',
+    ];
+
+    activityEvents.forEach((eventName) => {
+      window.addEventListener(eventName, recordActivity, { passive: true });
+    });
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        enforceIdleTimeout();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    const timerId = window.setInterval(enforceIdleTimeout, 15_000);
+
+    return () => {
+      activityEvents.forEach((eventName) => {
+        window.removeEventListener(eventName, recordActivity);
+      });
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.clearInterval(timerId);
+    };
+  }, [user, loading, logout]);
+
+  useEffect(() => {
+    if (!user && typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(LAST_ACTIVE_STORAGE_KEY);
+      } catch {
+        // abaikan
+      }
+    }
+  }, [user]);
+
   if (isAgentPortalMode) {
     return <AgentPortalPage />;
   }
@@ -51,9 +148,7 @@ function MainRouter() {
         onBackToStaff={() => {
           if (typeof window !== 'undefined') {
             localStorage.removeItem(PORTAL_PROFILE_STORAGE_KEY);
-            if (window.location.hash === '#portal') {
-              window.location.hash = '';
-            }
+            clearPortalHash();
           }
           setIsPortalMode(false);
         }}
@@ -77,14 +172,7 @@ function MainRouter() {
   }
 
   if (!user) {
-    return (
-      <LoginPage
-        onGoToPortal={() => {
-          if (typeof window !== 'undefined') window.location.hash = 'portal';
-          setIsPortalMode(true);
-        }}
-      />
-    );
+    return <LoginPage onGoToPortal={enterPortalMode} />;
   }
 
   return <DashboardLayout />;

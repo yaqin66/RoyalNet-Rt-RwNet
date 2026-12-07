@@ -1,15 +1,208 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { inventoryStockApi, type InventoryStockItem } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 
-const CATEGORY_LABELS: Record<string, string> = {
-  device: 'Perangkat Aktif (ONT / Router / OLT / SFP)',
-  cable: 'Kabel Fiber Optic (Dropcore / ADSS)',
-  passive: 'Material Pasif (ODP / ODC / Splitter / Closure)',
-  consumable: 'Consumable (Fast Connector / Patchcord / Pigtail)',
-};
+export interface SelectOption {
+  readonly value: string;
+  readonly label: string;
+  readonly description?: string;
+}
 
-const UOM_OPTIONS = ['Unit', 'Pcs', 'Meter', 'Roll', 'Box', 'Pack', 'Set'];
+interface ModernSelectProps {
+  value: string;
+  onChange: (nextValue: string) => void;
+  options: readonly SelectOption[];
+  placeholder?: string;
+  className?: string;
+  buttonClassName?: string;
+  ariaLabel?: string;
+}
+
+function ModernSelect({
+  value,
+  onChange,
+  options,
+  placeholder = 'Pilih opsi...',
+  className = '',
+  buttonClassName = '',
+  ariaLabel,
+}: ModernSelectProps) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const selectedOption = useMemo(
+    () => options.find((opt) => opt.value === value) ?? null,
+    [options, value],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={containerRef} className={`relative ${className}`}>
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className={`field w-full flex items-center justify-between gap-2 text-left transition-all duration-150 cursor-pointer select-none ${
+          open
+            ? 'ring-2 ring-brand-500/25 border-brand-500 dark:border-brand-400'
+            : 'hover:border-ink-300 dark:hover:border-ink-600'
+        } ${buttonClassName}`}
+      >
+        <span
+          className={`truncate ${
+            selectedOption
+              ? 'text-ink-800 dark:text-ink-100 font-medium'
+              : 'text-ink-400 dark:text-ink-500'
+          }`}
+        >
+          {selectedOption ? selectedOption.label : placeholder}
+        </span>
+
+        <svg
+          className={`w-4 h-4 shrink-0 text-ink-400 transition-transform duration-200 ${
+            open ? 'rotate-180 text-brand-600 dark:text-brand-400' : ''
+          }`}
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path
+            fillRule="evenodd"
+            d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+            clipRule="evenodd"
+          />
+        </svg>
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          className="absolute left-0 right-0 z-40 mt-1.5 rounded-xl bg-white dark:bg-ink-800 border border-ink-200/90 dark:border-ink-700 shadow-xl ring-1 ring-black/5 py-1.5 max-h-64 overflow-y-auto"
+        >
+          {options.map((opt) => {
+            const isSelected = opt.value === value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                className={`w-full px-3 py-2 text-left flex items-start justify-between gap-2.5 transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'bg-brand-50/90 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300'
+                    : 'text-ink-700 dark:text-ink-200 hover:bg-ink-50 dark:hover:bg-ink-700/60'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className={`text-xs truncate ${isSelected ? 'font-semibold' : 'font-medium'}`}>
+                    {opt.label}
+                  </div>
+                  {opt.description && (
+                    <div className="text-[11px] text-ink-400 dark:text-ink-400 truncate mt-0.5">
+                      {opt.description}
+                    </div>
+                  )}
+                </div>
+
+                {isSelected && (
+                  <svg
+                    className="w-4 h-4 shrink-0 text-brand-600 dark:text-brand-400 mt-0.5"
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path
+                      fillRule="evenodd"
+                      d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const CATEGORY_OPTIONS: readonly SelectOption[] = [
+  {
+    value: 'device',
+    label: 'Perangkat Aktif',
+    description: 'ONT / Router / OLT / SFP',
+  },
+  {
+    value: 'cable',
+    label: 'Kabel Fiber Optic',
+    description: 'Dropcore / ADSS',
+  },
+  {
+    value: 'passive',
+    label: 'Material Pasif',
+    description: 'ODP / ODC / Splitter / Closure',
+  },
+  {
+    value: 'consumable',
+    label: 'Consumable',
+    description: 'Fast Connector / Patchcord / Pigtail',
+  },
+];
+
+const CATEGORY_FILTER_OPTIONS: readonly SelectOption[] = [
+  { value: 'all', label: 'Semua Kategori' },
+  ...CATEGORY_OPTIONS,
+];
+
+const UOM_OPTIONS: readonly SelectOption[] = [
+  { value: 'Unit', label: 'Unit' },
+  { value: 'Pcs', label: 'Pcs' },
+  { value: 'Meter', label: 'Meter' },
+  { value: 'Roll', label: 'Roll' },
+  { value: 'Box', label: 'Box' },
+  { value: 'Pack', label: 'Pack' },
+  { value: 'Set', label: 'Set' },
+];
+
+const STATUS_OPTIONS: readonly SelectOption[] = [
+  { value: 'in_stock', label: 'Tersedia (Gudang)' },
+  { value: 'deployed', label: 'Terpasang Pelanggan' },
+  { value: 'technician', label: 'Dibawa Teknisi' },
+  { value: 'faulty', label: 'Rusak / Retur' },
+];
+
+const STATUS_FILTER_OPTIONS: readonly SelectOption[] = [
+  { value: 'all', label: 'Semua Status' },
+  ...STATUS_OPTIONS,
+];
 
 function formatRp(val: number): string {
   return `Rp ${Math.round(val).toLocaleString('id-ID')}`;
@@ -272,17 +465,12 @@ export function InventoryPage() {
 
             <div>
               <label className="block text-xs font-medium mb-1">Kategori *</label>
-              <select
+              <ModernSelect
+                ariaLabel="Kategori"
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="field"
-              >
-                {Object.entries(CATEGORY_LABELS).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+                onChange={setCategory}
+                options={CATEGORY_OPTIONS}
+              />
             </div>
 
             <div>
@@ -314,13 +502,12 @@ export function InventoryPage() {
 
             <div>
               <label className="block text-xs font-medium mb-1">UoM (Satuan) *</label>
-              <select value={uom} onChange={(e) => setUom(e.target.value)} className="field">
-                {UOM_OPTIONS.map((unit) => (
-                  <option key={unit} value={unit}>
-                    {unit}
-                  </option>
-                ))}
-              </select>
+              <ModernSelect
+                ariaLabel="UoM (Satuan)"
+                value={uom}
+                onChange={setUom}
+                options={UOM_OPTIONS}
+              />
             </div>
 
             <div>
@@ -371,12 +558,12 @@ export function InventoryPage() {
 
             <div>
               <label className="block text-xs font-medium mb-1">Status Stok</label>
-              <select value={status} onChange={(e) => setStatus(e.target.value)} className="field">
-                <option value="in_stock">Tersedia (Gudang)</option>
-                <option value="deployed">Terpasang Pelanggan</option>
-                <option value="technician">Dibawa Teknisi</option>
-                <option value="faulty">Rusak / Retur</option>
-              </select>
+              <ModernSelect
+                ariaLabel="Status Stok"
+                value={status}
+                onChange={setStatus}
+                options={STATUS_OPTIONS}
+              />
             </div>
 
             <div>
@@ -444,28 +631,22 @@ export function InventoryPage() {
               placeholder="Cari nama perangkat, kode, Serial Number, MAC Address, atau kode pelanggan..."
               className="field sm:col-span-6 text-xs"
             />
-            <select
+            <ModernSelect
+              ariaLabel="Filter Kategori"
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="field sm:col-span-3 text-xs"
-            >
-              <option value="all">Semua Kategori</option>
-              <option value="device">Perangkat Aktif (ONT/Router)</option>
-              <option value="cable">Kabel Fiber Optic</option>
-              <option value="passive">Material Pasif (ODP/Splitter)</option>
-              <option value="consumable">Consumable</option>
-            </select>
-            <select
+              onChange={setCategoryFilter}
+              options={CATEGORY_FILTER_OPTIONS}
+              className="sm:col-span-3"
+              buttonClassName="text-xs"
+            />
+            <ModernSelect
+              ariaLabel="Filter Status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="field sm:col-span-3 text-xs"
-            >
-              <option value="all">Semua Status</option>
-              <option value="in_stock">Tersedia (Gudang)</option>
-              <option value="deployed">Terpasang Pelanggan</option>
-              <option value="technician">Dibawa Teknisi</option>
-              <option value="faulty">Rusak / Retur</option>
-            </select>
+              onChange={setStatusFilter}
+              options={STATUS_FILTER_OPTIONS}
+              className="sm:col-span-3"
+              buttonClassName="text-xs"
+            />
           </form>
         </div>
 

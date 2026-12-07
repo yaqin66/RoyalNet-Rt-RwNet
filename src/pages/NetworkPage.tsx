@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { apiRequest } from '../api/client';
 import {
   networkApi,
   type NetworkActionJobItem,
@@ -7,6 +8,52 @@ import {
   type OutboxSummaryCounts,
 } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+
+interface RouterInterfaceStatItem {
+  readonly name: string;
+  readonly type: string | null;
+  readonly running: boolean;
+  readonly rxBps: string;
+  readonly txBps: string;
+  readonly rxDrop: number;
+  readonly txDrop: number;
+  readonly crcError: number;
+}
+
+interface RouterTelemetryResponseItem {
+  readonly routerId: string;
+  readonly kode: string;
+  readonly host: string;
+  readonly apiPort: number;
+  readonly cpuLoadPct: number;
+  readonly cpuCount: number;
+  readonly totalMemoryBytes: string;
+  readonly freeMemoryBytes: string;
+  readonly totalHddBytes: string;
+  readonly freeHddBytes: string;
+  readonly uptime: string;
+  readonly boardTempC: number | null;
+  readonly voltageV: number | null;
+  readonly collectedAt: string;
+  readonly interfaces: RouterInterfaceStatItem[];
+}
+
+function formatBytes(raw: string | number): string {
+  const bytes = Number(raw || 0);
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const idx = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  return `${(bytes / Math.pow(1024, idx)).toFixed(1)} ${units[idx]}`;
+}
+
+function formatBps(raw: string | number): string {
+  const bps = Number(raw || 0);
+  if (!Number.isFinite(bps) || bps <= 0) return '0 bps';
+  if (bps >= 1_000_000_000) return `${(bps / 1_000_000_000).toFixed(2)} Gbps`;
+  if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(1)} Mbps`;
+  if (bps >= 1_000) return `${(bps / 1_000).toFixed(1)} Kbps`;
+  return `${Math.round(bps)} bps`;
+}
 
 export function NetworkPage() {
   const { can } = useAuth();
@@ -24,13 +71,39 @@ export function NetworkPage() {
   const [error, setError] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
+  const [selectedRouterId, setSelectedRouterId] = useState<string>('');
+  const [telemetry, setTelemetry] = useState<RouterTelemetryResponseItem | null>(null);
+  const [loadingTelemetry, setLoadingTelemetry] = useState(false);
+  const [telemetryError, setTelemetryError] = useState<string | null>(null);
+
   const [showActionModal, setShowActionModal] = useState(false);
   const [targetCustomerId, setTargetCustomerId] = useState('');
   const [actionType, setActionType] = useState<'isolate' | 'unisolate' | 'provision' | 'mac_bind'>('unisolate');
   const [macAddress, setMacAddress] = useState('');
   const [submittingAction, setSubmittingAction] = useState(false);
 
-  const loadAll = async () => {
+  const loadTelemetry = useCallback(async (routerId: string) => {
+    if (!routerId) {
+      setTelemetry(null);
+      return;
+    }
+    try {
+      setLoadingTelemetry(true);
+      setTelemetryError(null);
+      const res = await apiRequest<{ data: RouterTelemetryResponseItem }>(
+        `/network/routers/${encodeURIComponent(routerId)}/telemetry`,
+      );
+      setTelemetry(res.data);
+    } catch (err) {
+      setTelemetryError(
+        err instanceof Error ? err.message : 'Gagal memuat telemetri resource & interface router',
+      );
+    } finally {
+      setLoadingTelemetry(false);
+    }
+  }, []);
+
+  const loadAll = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -43,16 +116,34 @@ export function NetworkPage() {
       setOutbox(oRes.data);
       setSummary(oRes.summary);
       setJobs(jRes.data);
+
+      const defaultId =
+        selectedRouterId ||
+        rRes.data.find((r) => r.isMaster)?.id ||
+        rRes.data[0]?.id ||
+        '';
+      if (defaultId) {
+        setSelectedRouterId(defaultId);
+        void loadTelemetry(defaultId);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat status jaringan & outbox');
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedRouterId, loadTelemetry]);
 
   useEffect(() => {
     void loadAll();
-  }, []);
+  }, [loadAll]);
+
+  useEffect(() => {
+    if (!selectedRouterId) return;
+    const intervalId = window.setInterval(() => {
+      void loadTelemetry(selectedRouterId);
+    }, 15_000);
+    return () => window.clearInterval(intervalId);
+  }, [selectedRouterId, loadTelemetry]);
 
   const handlePublishOnce = async () => {
     try {
@@ -116,6 +207,16 @@ export function NetworkPage() {
       setSubmittingAction(false);
     }
   };
+
+  const totalMem = telemetry ? Number(telemetry.totalMemoryBytes || 0) : 0;
+  const freeMem = telemetry ? Number(telemetry.freeMemoryBytes || 0) : 0;
+  const usedMem = Math.max(0, totalMem - freeMem);
+  const memPct = totalMem > 0 ? Math.min(100, Math.round((usedMem / totalMem) * 100)) : 0;
+
+  const totalHdd = telemetry ? Number(telemetry.totalHddBytes || 0) : 0;
+  const freeHdd = telemetry ? Number(telemetry.freeHddBytes || 0) : 0;
+  const usedHdd = Math.max(0, totalHdd - freeHdd);
+  const hddPct = totalHdd > 0 ? Math.min(100, Math.round((usedHdd / totalHdd) * 100)) : 0;
 
   return (
     <div className="space-y-6">
@@ -260,7 +361,15 @@ export function NetworkPage() {
             {routers.map((r) => (
               <div
                 key={r.id}
-                className="p-4 rounded-xl bg-ink-50 dark:bg-ink-900 border border-ink-200 dark:border-ink-700 flex items-center justify-between gap-3"
+                onClick={() => {
+                  setSelectedRouterId(r.id);
+                  void loadTelemetry(r.id);
+                }}
+                className={`p-4 rounded-xl bg-ink-50 dark:bg-ink-900 border flex items-center justify-between gap-3 cursor-pointer transition ${
+                  selectedRouterId === r.id
+                    ? 'border-brand-500 ring-1 ring-brand-500/40'
+                    : 'border-ink-200 dark:border-ink-700 hover:border-ink-300 dark:hover:border-ink-600'
+                }`}
               >
                 <div className="min-w-0">
                   <div className="font-semibold text-xs text-ink-800 dark:text-ink-100">
@@ -288,7 +397,10 @@ export function NetworkPage() {
                     {!r.isActive ? 'KILL-SWITCH' : r.healthStatus}
                   </span>
                   {can('network:write') && (
-                    <div className="flex items-center gap-1.5">
+                    <div
+                      className="flex items-center gap-1.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         onClick={() => void handleProbeRouter(r.id)}
                         className="btn-ghost px-2 py-1 text-[10px]"
@@ -312,6 +424,145 @@ export function NetworkPage() {
             ))}
           </div>
         )}
+      </div>
+
+      {/* Telemetri CPU, RAM, Disk, Uptime & Interface RouterOS */}
+      <div className="surface p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-ink-800 dark:text-ink-100">
+              Telemetri Resource & Interface RouterOS
+            </h3>
+            <p className="text-[11px] text-ink-500 dark:text-ink-400">
+              {telemetry
+                ? `${telemetry.kode} (${telemetry.host}:${telemetry.apiPort}) • Terakhir diambil: ${new Date(telemetry.collectedAt).toLocaleTimeString('id-ID')}`
+                : 'Pilih router untuk memantau CPU, RAM, disk, uptime, dan trafik/error interface'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <select
+              value={selectedRouterId}
+              onChange={(e) => {
+                setSelectedRouterId(e.target.value);
+                void loadTelemetry(e.target.value);
+              }}
+              className="field text-xs py-1.5"
+            >
+              {routers.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.kode} ({r.host}:{r.apiPort})
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={!selectedRouterId || loadingTelemetry}
+              onClick={() => void loadTelemetry(selectedRouterId)}
+              className="btn-ghost px-3 py-1.5 text-xs"
+            >
+              {loadingTelemetry ? 'Memuat...' : 'Cek Live'}
+            </button>
+          </div>
+        </div>
+
+        {telemetryError && (
+          <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-xs text-amber-800 dark:text-amber-300">
+            {telemetryError}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="p-3.5 rounded-xl bg-ink-50 dark:bg-ink-900 border border-ink-200 dark:border-ink-700">
+            <div className="text-[11px] text-ink-500 dark:text-ink-400">CPU Load</div>
+            <div className="text-lg font-bold font-mono text-ink-800 dark:text-ink-100 mt-1">
+              {telemetry ? `${Number(telemetry.cpuLoadPct).toFixed(1)}%` : '—'}
+            </div>
+            <div className="text-[10px] text-ink-400 mt-0.5">
+              {telemetry ? `${telemetry.cpuCount} CPU core` : 'RouterOS'}
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-ink-50 dark:bg-ink-900 border border-ink-200 dark:border-ink-700">
+            <div className="text-[11px] text-ink-500 dark:text-ink-400">RAM Terpakai</div>
+            <div className="text-lg font-bold font-mono text-ink-800 dark:text-ink-100 mt-1">
+              {telemetry ? `${memPct}%` : '—'}
+            </div>
+            <div className="text-[10px] text-ink-400 font-mono mt-0.5">
+              {telemetry ? `${formatBytes(usedMem)} / ${formatBytes(totalMem)}` : '—'}
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-ink-50 dark:bg-ink-900 border border-ink-200 dark:border-ink-700">
+            <div className="text-[11px] text-ink-500 dark:text-ink-400">Disk / Storage</div>
+            <div className="text-lg font-bold font-mono text-ink-800 dark:text-ink-100 mt-1">
+              {telemetry ? `${hddPct}%` : '—'}
+            </div>
+            <div className="text-[10px] text-ink-400 font-mono mt-0.5">
+              {telemetry ? `${formatBytes(usedHdd)} / ${formatBytes(totalHdd)}` : '—'}
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-ink-50 dark:bg-ink-900 border border-ink-200 dark:border-ink-700">
+            <div className="text-[11px] text-ink-500 dark:text-ink-400">Uptime & Sensor</div>
+            <div className="text-sm font-bold font-mono text-brand-600 dark:text-brand-300 mt-1">
+              {telemetry?.uptime ?? '—'}
+            </div>
+            <div className="text-[10px] text-ink-400 font-mono mt-0.5">
+              {telemetry?.boardTempC != null ? `${telemetry.boardTempC}°C` : 'Suhu —'}
+              {telemetry?.voltageV != null ? ` • ${telemetry.voltageV}V` : ''}
+            </div>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto border border-ink-200 dark:border-ink-700 rounded-xl">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th className="py-2.5 px-3">Interface</th>
+                <th className="py-2.5 px-3">Status</th>
+                <th className="py-2.5 px-3">RX Rate</th>
+                <th className="py-2.5 px-3">TX Rate</th>
+                <th className="py-2.5 px-3">Drop / CRC</th>
+              </tr>
+            </thead>
+            <tbody>
+              {!telemetry || telemetry.interfaces.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-6 text-center text-xs text-ink-500 dark:text-ink-400">
+                    Belum ada data statistik interface yang tersedia.
+                  </td>
+                </tr>
+              ) : (
+                telemetry.interfaces.map((iface) => {
+                  const errCount = (iface.rxDrop ?? 0) + (iface.txDrop ?? 0) + (iface.crcError ?? 0);
+                  return (
+                    <tr key={iface.name}>
+                      <td className="py-2.5 px-3 font-mono text-xs font-medium text-ink-800 dark:text-ink-100">
+                        {iface.name}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span className={iface.running ? 'badge-success' : 'badge-neutral'}>
+                          {iface.running ? 'UP' : 'DOWN'}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-xs text-ink-600 dark:text-ink-300">
+                        {formatBps(iface.rxBps)}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-xs text-ink-600 dark:text-ink-300">
+                        {formatBps(iface.txBps)}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-xs">
+                        <span className={errCount > 0 ? 'text-amber-600 font-semibold' : 'text-ink-500 dark:text-ink-400'}>
+                          {errCount}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

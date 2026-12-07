@@ -42,7 +42,7 @@ export function Navbar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
 
       <div className="flex items-center gap-2.5 sm:gap-3">
         <a
-          href="#portal"
+          href="/#portal"
           target="_blank"
           rel="noopener noreferrer"
           className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-brand-700 dark:text-brand-300 bg-brand-50/80 dark:bg-brand-600/15 hover:bg-brand-100/80 dark:hover:bg-brand-600/25 border border-brand-200/80 dark:border-brand-600/40 transition"

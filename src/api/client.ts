@@ -98,7 +98,7 @@ export type ExpenseCategory =
   | 'maintenance'
   | 'other';
 
-  export interface OperationalExpenseItem {
+export interface OperationalExpenseItem {
   id: string;
   expense_code: string;
   expense_date: string;
@@ -333,7 +333,7 @@ interface RequestOptions {
   readonly skipAuthRetry?: boolean;
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const response = await send(path, options);
 
   if (
@@ -350,6 +350,8 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
   return parse<T>(response);
 }
+
+const request = apiRequest;
 
 function send(path: string, options: RequestOptions): Promise<Response> {
   const headers: Record<string, string> = {};
@@ -899,6 +901,48 @@ export interface PppActiveSessionSummary {
   readonly bytesOut: string;
 }
 
+export interface RouterInterfaceTelemetrySummary {
+  readonly name: string;
+  readonly type: string | null;
+  readonly running: boolean;
+  readonly rxBps: string;
+  readonly txBps: string;
+  readonly rxDrop: number;
+  readonly txDrop: number;
+  readonly crcError: number;
+}
+
+export interface RouterTelemetrySummary {
+  readonly routerId: string;
+  readonly kode: string;
+  readonly host: string;
+  readonly apiPort: number;
+  readonly cpuLoadPct: number;
+  readonly cpuCount: number;
+  readonly totalMemoryBytes: string;
+  readonly freeMemoryBytes: string;
+  readonly totalHddBytes: string;
+  readonly freeHddBytes: string;
+  readonly uptime: string;
+  readonly boardTempC: number | null;
+  readonly voltageV: number | null;
+  readonly collectedAt: string;
+  readonly interfaces: readonly RouterInterfaceTelemetrySummary[];
+}
+
+export interface OltOnuTelemetrySummary {
+  readonly id: string;
+  readonly ponPort: string;
+  readonly onuIndex: string;
+  readonly onuSerial: string | null;
+  readonly customerCode: string | null;
+  readonly customerName: string | null;
+  readonly onuStatus: string;
+  readonly rxPowerDbm: number | null;
+  readonly txPowerDbm: number | null;
+  readonly distanceM: number | null;
+}
+
 export interface NetworkRouterSummary {
   readonly id: string;
   readonly kode: string;
@@ -989,11 +1033,32 @@ export interface CdataOnuItem {
   readonly serviceProfile: string;
 }
 
-
-
 export const networkApi = {
   listRouters: async (): Promise<{ data: NetworkRouterSummary[] }> => {
     return request<{ data: NetworkRouterSummary[] }>('/network/routers');
+  },
+
+  getRouterTelemetry: async (routerId: string): Promise<{ data: RouterTelemetrySummary }> => {
+    return request<{ data: RouterTelemetrySummary }>(
+      `/network/routers/${encodeURIComponent(routerId)}/telemetry`,
+    );
+  },
+
+  listOltOnus: async (oltId: string): Promise<{ data: OltOnuTelemetrySummary[] }> => {
+    return request<{ data: OltOnuTelemetrySummary[] }>(
+      `/network/olts/${encodeURIComponent(oltId)}/onus`,
+    );
+  },
+
+  rebootOltOnu: async (
+    oltId: string,
+    onuId: string,
+  ): Promise<{ queued: boolean; onuId: string }> => {
+    const res = await request<{ data: { queued: boolean; onuId: string } }>(
+      `/network/olts/${encodeURIComponent(oltId)}/onus/${encodeURIComponent(onuId)}/reboot`,
+      { method: 'POST', body: {} },
+    );
+    return res.data;
   },
 
   listOutbox: async (params?: {
