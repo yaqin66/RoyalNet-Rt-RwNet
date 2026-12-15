@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   customersApi,
   invoicesApi,
   paymentsApi,
   type InvoiceSummary,
-} from '../api/client';
-import { useAuth } from '../auth/AuthContext';
-import { CustomSelect } from '../components/CustomSelect';
+} from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
+import { CustomSelect } from '../../components/CustomSelect';
 
 const PAYMENT_METHOD_OPTIONS = [
   {
@@ -33,6 +33,7 @@ export function InvoicesPage() {
   const [invoices, setInvoices] = useState<InvoiceSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -47,17 +48,24 @@ export function InvoicesPage() {
   const [lookupLoading, setLookupLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
   const isPaidStatus = (status: string) => {
     const normalized = status.toLowerCase();
     return normalized === 'paid' || normalized === 'overpaid';
   };
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const res = await invoicesApi.list({
-        search: search.trim() || undefined,
+        search: debouncedSearch || undefined,
         status: statusFilter || undefined,
         limit: 100,
       });
@@ -68,16 +76,24 @@ export function InvoicesPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [debouncedSearch, statusFilter]);
 
   useEffect(() => {
     void loadData();
-  }, [statusFilter]);
+  }, [loadData]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    void loadData();
+    setDebouncedSearch(search.trim());
   };
+
+  const handleResetFilters = () => {
+    setSearch('');
+    setDebouncedSearch('');
+    setStatusFilter('');
+  };
+
+  const hasActiveFilter = Boolean(search.trim() || statusFilter);
 
   const fetchCustomerPhone = async (customerCode: string): Promise<string> => {
     try {
@@ -259,14 +275,14 @@ export function InvoicesPage() {
 
       {successMsg && (
         <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/30 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
 
       {error && (
         <div className="p-3.5 rounded-xl bg-accent-50 dark:bg-accent-500/10 border border-accent-200/80 dark:border-accent-500/30 text-accent-700 dark:text-accent-300 text-xs flex items-center gap-2.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0"></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0" />
           <span>{error}</span>
         </div>
       )}
@@ -275,7 +291,7 @@ export function InvoicesPage() {
         <form onSubmit={handlePaymentSubmit} className="surface p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-ink-100 dark:border-ink-700/80 pb-3">
             <div className="text-sm font-semibold text-ink-800 dark:text-ink-100 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
               <span>Pembayaran Tagihan Langsung di Kantor</span>
               {lookupLoading && (
                 <span className="text-[11px] font-normal text-ink-400">
@@ -401,16 +417,26 @@ export function InvoicesPage() {
         </form>
       )}
 
-      {/* Search & Filter */}
+      {/* Search & Filter Instan */}
       <div className="flex flex-col sm:flex-row gap-3">
         <form onSubmit={handleSearchSubmit} className="flex-1 flex gap-2">
           <input
             type="text"
-            placeholder="Cari nomor invoice, kode, atau nama..."
+            placeholder="Ketik nomor invoice, kode pelanggan, atau nama..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="field flex-1"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Hapus kata kunci pencarian"
+              className="btn-ghost px-3"
+            >
+              ✕
+            </button>
+          )}
           <button type="submit" className="btn-primary px-5">
             Cari
           </button>
@@ -422,6 +448,16 @@ export function InvoicesPage() {
           options={INVOICE_STATUS_OPTIONS}
           className="sm:w-52"
         />
+
+        {hasActiveFilter && (
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className="btn-ghost px-3.5 shrink-0"
+          >
+            Reset
+          </button>
+        )}
       </div>
 
       {/* Table */}
@@ -449,7 +485,9 @@ export function InvoicesPage() {
               ) : invoices.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-10 text-center text-ink-400 dark:text-ink-500">
-                    Tidak ada tagihan yang belum lunas.
+                    {hasActiveFilter
+                      ? 'Tidak ada tagihan yang cocok dengan filter.'
+                      : 'Tidak ada tagihan yang belum lunas.'}
                   </td>
                 </tr>
               ) : (

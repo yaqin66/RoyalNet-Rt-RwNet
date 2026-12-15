@@ -1,6 +1,7 @@
 ﻿import { useEffect, useMemo, useState } from 'react';
-import { systemApi, type SystemMetricsResponse } from '../api/client';
-import { useAuth } from '../auth/AuthContext';
+import { systemApi, type SystemMetricsResponse } from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
+import { CustomSelect } from '../../components/CustomSelect';
 
 type RevenueFilterMode = 'month' | 'year' | 'range';
 
@@ -58,7 +59,6 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // State Filter Grafik Pendapatan
   const [filterMode, setFilterMode] = useState<RevenueFilterMode>('range');
   const [selectedMonth, setSelectedMonth] = useState<string>('');
   const [selectedYear, setSelectedYear] = useState<string>('');
@@ -144,6 +144,24 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
     if (set.size === 0) set.add(String(new Date().getFullYear()));
     return Array.from(set).sort();
   }, [revenueHistory, selectedYear]);
+
+  const monthSelectOptions = useMemo(
+    () =>
+      availableMonths.map((ym) => ({
+        value: ym,
+        label: `${formatMonthLabel(ym)} (${ym})`,
+      })),
+    [availableMonths],
+  );
+
+  const yearSelectOptions = useMemo(
+    () =>
+      availableYears.map((yr) => ({
+        value: yr,
+        label: `Tahun ${yr}`,
+      })),
+    [availableYears],
+  );
 
   const filteredRevenueSeries = useMemo<RevenueSeriesPoint[]>(() => {
     if (filterMode === 'month') {
@@ -250,7 +268,7 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
     },
     {
       label: 'Tagihan Belum Lunas',
-      menuId: 'invoices',
+      menuId: 'billing-ops',
       value: metrics?.counts.invoicesUnpaid ?? 0,
       sub: undefined,
     },
@@ -262,7 +280,7 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
     },
     {
       label: 'WhatsApp Sent / Failed',
-      menuId: 'whatsapp',
+      menuId: 'whatsapp-gateway',
       value: metrics?.counts.whatsappSent ?? 0,
       sub: `(${metrics?.counts.whatsappFailed ?? 0} fail)`,
     },
@@ -270,7 +288,6 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
 
   return (
     <div className="max-w-[1360px] mx-auto w-full space-y-5">
-      {/* Alert Error */}
       {errorMessage && (
         <div className="flex items-start gap-3 rounded-2xl border border-accent-200/80 dark:border-accent-500/30 bg-accent-50 dark:bg-accent-500/10 text-accent-700 dark:text-accent-300 px-4 py-3 text-xs shadow-sm">
           <span className="mt-0.5 text-sm leading-none">⚠</span>
@@ -286,7 +303,7 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-[11px] font-medium text-white mb-2.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
+              <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse" />
               <span>Sistem BSS/OSS RoyalNet Enterprise</span>
             </div>
             <h2 className="text-xl md:text-2xl font-semibold tracking-tight">
@@ -305,7 +322,7 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
                   className={`w-2.5 h-2.5 rounded-full ${
                     metrics.overallHealth === 'healthy' ? 'bg-emerald-300' : 'bg-amber-300'
                   }`}
-                ></span>
+                />
                 <span className="text-base font-semibold capitalize tracking-tight">
                   {metrics.overallHealth}
                 </span>
@@ -320,7 +337,6 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
 
       {/* Primary KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Pendapatan */}
         <div className="surface p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-ink-500 dark:text-ink-400">
@@ -353,7 +369,7 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
             <span className="text-ink-500 dark:text-ink-400">Tagihan Belum Lunas</span>
             <button
               type="button"
-              onClick={() => onNavigate('invoices')}
+              onClick={() => onNavigate('billing-ops')}
               className="font-medium tabular-nums text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 transition"
             >
               {metrics?.counts.invoicesUnpaid ?? 0} Invoice →
@@ -361,14 +377,13 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
           </div>
         </div>
 
-        {/* Device MikroTik */}
         <div className="surface p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-ink-500 dark:text-ink-400">
               Device MikroTik Aktif
             </span>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-brand-50 dark:bg-brand-600/15 text-brand-700 dark:text-brand-300 border border-brand-200/80 dark:border-brand-600/40">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
               <span>RouterOS Connected</span>
             </span>
           </div>
@@ -392,7 +407,6 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
           </div>
         </div>
 
-        {/* Bandwidth */}
         <div className="surface p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-ink-500 dark:text-ink-400">
@@ -463,7 +477,7 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
 
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Modern Revenue Chart with Per-Month, Per-Year & Range Filters */}
+        {/* Revenue Chart */}
         <div className="surface p-5 flex flex-col justify-between">
           <div>
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -474,7 +488,6 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
                 <p className="text-xs mt-0.5 text-ink-500 dark:text-ink-400">{filterSubtitle}</p>
               </div>
 
-              {/* Segmented Filter Mode */}
               <div className="inline-flex rounded-xl bg-ink-100 dark:bg-ink-800/90 p-1 border border-ink-200/70 dark:border-ink-700/80">
                 {(
                   [
@@ -502,36 +515,25 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
               </div>
             </div>
 
-            {/* Dynamic Filter Controls */}
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {filterMode === 'month' && (
-                <select
-                  aria-label="Pilih Bulan"
+                <CustomSelect
                   value={selectedMonth}
-                  onChange={(e) => setSelectedMonth(e.target.value)}
-                  className="field py-1.5 px-2.5 text-xs w-auto min-w-[160px]"
-                >
-                  {availableMonths.map((ym) => (
-                    <option key={ym} value={ym}>
-                      {formatMonthLabel(ym)} ({ym})
-                    </option>
-                  ))}
-                </select>
+                  onChange={setSelectedMonth}
+                  options={monthSelectOptions}
+                  placeholder="Pilih Bulan..."
+                  className="w-full sm:w-48"
+                />
               )}
 
               {filterMode === 'year' && (
-                <select
-                  aria-label="Pilih Tahun"
+                <CustomSelect
                   value={selectedYear}
-                  onChange={(e) => setSelectedYear(e.target.value)}
-                  className="field py-1.5 px-2.5 text-xs w-auto min-w-[140px]"
-                >
-                  {availableYears.map((yr) => (
-                    <option key={yr} value={yr}>
-                      Tahun {yr}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setSelectedYear}
+                  options={yearSelectOptions}
+                  placeholder="Pilih Tahun..."
+                  className="w-full sm:w-40"
+                />
               )}
 
               {filterMode === 'range' && (
@@ -557,9 +559,8 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
               )}
             </div>
 
-            {/* Summary Strip & Legend */}
             <div className="mt-3.5 pt-3 border-t border-ink-100 dark:border-ink-700/80 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-3 tabular-nums">
+              <div className="flex flex-wrap items-center gap-3 tabular-nums">
                 <span className="text-ink-500 dark:text-ink-400">
                   Total Realisasi:{' '}
                   <strong className="font-semibold text-ink-800 dark:text-ink-100">
@@ -577,19 +578,18 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
 
               <div className="flex items-center gap-3 text-[11px]">
                 <span className="flex items-center gap-1.5 text-ink-700 dark:text-ink-200 font-medium">
-                  <span className="w-2.5 h-2.5 rounded-full bg-brand-600"></span> Realisasi
+                  <span className="w-2.5 h-2.5 rounded-full bg-brand-600" /> Realisasi
                 </span>
                 <span className="flex items-center gap-1.5 text-ink-500 dark:text-ink-400">
-                  <span className="w-2.5 h-2.5 rounded-full bg-ink-200 dark:bg-ink-700"></span>{' '}
+                  <span className="w-2.5 h-2.5 rounded-full bg-ink-200 dark:bg-ink-700" />{' '}
                   Target
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Chart Canvas */}
           {filteredRevenueSeries.length === 0 ? (
-            <div className="mt-4 h-44 flex items-center justify-center rounded-xl border border-dashed border-ink-200 dark:border-ink-700 text-xs text-ink-400 dark:text-ink-500">
+            <div className="mt-4 h-48 flex items-center justify-center rounded-xl border border-dashed border-ink-200 dark:border-ink-700 text-xs text-ink-400 dark:text-ink-500">
               Tidak ada data pendapatan pada filter yang dipilih
             </div>
           ) : (
@@ -616,6 +616,15 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
                     Math.round((item.target / maxRevenueChart) * 100),
                   );
                   const isHovered = hoveredRevenueIdx === idx;
+                  const totalItems = filteredRevenueSeries.length;
+                  const tooltipAlignClass =
+                    totalItems <= 1
+                      ? 'left-1/2 -translate-x-1/2'
+                      : idx === 0
+                        ? 'left-0'
+                        : idx >= totalItems - 1
+                          ? 'right-0'
+                          : 'left-1/2 -translate-x-1/2';
 
                   return (
                     <div
@@ -625,7 +634,7 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
                       className="flex-1 max-w-[76px] flex flex-col items-center h-full justify-end relative cursor-pointer"
                     >
                       <div
-                        className={`transition-all duration-150 pointer-events-none absolute -top-11 bg-ink-900 dark:bg-ink-700 text-white border border-ink-700 dark:border-ink-600 text-[10px] tabular-nums px-2.5 py-1.5 rounded-xl shadow-lg whitespace-nowrap z-30 ${
+                        className={`transition-all duration-150 pointer-events-none absolute -top-11 ${tooltipAlignClass} bg-ink-900 dark:bg-ink-700 text-white border border-ink-700 dark:border-ink-600 text-[10px] tabular-nums px-2.5 py-1.5 rounded-xl shadow-lg whitespace-nowrap z-30 ${
                           isHovered ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1'
                         }`}
                       >
@@ -672,10 +681,10 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
             </div>
             <div className="flex items-center gap-3 text-[11px]">
               <span className="flex items-center gap-1.5 text-brand-500 dark:text-brand-400 font-medium">
-                <span className="w-2.5 h-2.5 rounded-sm bg-brand-400"></span> RX (Down)
+                <span className="w-2.5 h-2.5 rounded-sm bg-brand-400" /> RX (Down)
               </span>
               <span className="flex items-center gap-1.5 text-brand-600 dark:text-brand-300 font-medium">
-                <span className="w-2.5 h-2.5 rounded-sm bg-brand-600"></span> TX (Up)
+                <span className="w-2.5 h-2.5 rounded-sm bg-brand-600" /> TX (Up)
               </span>
             </div>
           </div>
@@ -686,16 +695,26 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
             </div>
           ) : (
             <div className="h-48 flex items-end justify-between gap-3 pt-4 px-2 border-b border-ink-100 dark:border-ink-700/80">
-              {trafficHistory.map((slot) => {
+              {trafficHistory.map((slot, idx) => {
                 const rxHeight = Math.round((slot.rx / maxTrafficChart) * 100);
                 const txHeight = Math.round((slot.tx / maxTrafficChart) * 100);
+                const totalSlots = trafficHistory.length;
+                const slotTooltipPos =
+                  idx === 0
+                    ? 'left-0'
+                    : idx >= totalSlots - 1
+                      ? 'right-0'
+                      : 'left-1/2 -translate-x-1/2';
+
                 return (
                   <div
                     key={slot.time}
                     className="flex-1 flex flex-col items-center gap-2 h-full justify-end group"
                   >
                     <div className="w-full flex flex-col items-center justify-end h-32 relative">
-                      <div className="opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-8 bg-ink-800 dark:bg-ink-700 text-white border border-ink-600 text-[11px] tabular-nums px-2.5 py-1 rounded-lg shadow-md whitespace-nowrap z-20">
+                      <div
+                        className={`opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-8 ${slotTooltipPos} bg-ink-800 dark:bg-ink-700 text-white border border-ink-600 text-[11px] tabular-nums px-2.5 py-1 rounded-lg shadow-md whitespace-nowrap z-20`}
+                      >
                         RX: {slot.rx}M | TX: {slot.tx}M
                       </div>
                       <div
@@ -724,22 +743,25 @@ export function DashboardHome({ onNavigate }: { onNavigate: (menuId: string) => 
           <span className="text-xs font-medium text-ink-500 dark:text-ink-400 mr-1">
             Pintas Cepat Modul:
           </span>
-          <button onClick={() => onNavigate('customers')} className="btn-ghost">
+          <button type="button" onClick={() => onNavigate('monitoring-mikrotik')} className="btn-ghost">
+            Monitoring MikroTik
+          </button>
+          <button type="button" onClick={() => onNavigate('monitoring-olt')} className="btn-ghost">
+            Monitoring OLT
+          </button>
+          <button type="button" onClick={() => onNavigate('monitoring-server')} className="btn-ghost">
+            Monitoring Server
+          </button>
+          <button type="button" onClick={() => onNavigate('customers')} className="btn-ghost">
             Pelanggan
           </button>
-          <button onClick={() => onNavigate('invoices')} className="btn-ghost">
+          <button type="button" onClick={() => onNavigate('billing-ops')} className="btn-ghost">
             Billing
           </button>
-          <button onClick={() => onNavigate('network')} className="btn-ghost">
-            Core BNG
-          </button>
-          <button onClick={() => onNavigate('olt')} className="btn-ghost">
-            OLT
-          </button>
-          <button onClick={() => onNavigate('tickets')} className="btn-ghost">
+          <button type="button" onClick={() => onNavigate('tickets')} className="btn-ghost">
             Tiket
           </button>
-          <button onClick={() => onNavigate('agents')} className="btn-ghost">
+          <button type="button" onClick={() => onNavigate('agents')} className="btn-ghost">
             Mitra Agen
           </button>
         </div>

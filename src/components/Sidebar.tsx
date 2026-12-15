@@ -65,25 +65,34 @@ export function Sidebar({
       icon: 'M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z',
     },
     {
+      id: 'monitoring-group',
+      label: 'Monitoring',
+      icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z',
+      permission: 'network:read',
+      children: [
+        { id: 'monitoring-mikrotik', label: 'MikroTik', permission: 'network:read' },
+        { id: 'monitoring-olt', label: 'OLT', permission: 'olt:read' },
+        { id: 'monitoring-server', label: 'Server', permission: 'network:read' },
+      ],
+    },
+    {
       id: 'ppp-group',
       label: 'PPP / PPPoE',
       icon: 'M13 10V3L4 14h7v7l9-11h-7z',
       permission: 'network:read',
       children: [
-        { id: 'pppoe', label: 'Sesi Aktif & Secrets', permission: 'network:read' },
-        { id: 'plans', label: 'Profil Bandwidth (Paket)' },
-        { id: 'pppoe-traffic', label: 'Traffic Monitor (Live Rate)', permission: 'network:read' },
-        { id: 'pppoe-suspensions', label: 'Isolir & Auto-Suspend', permission: 'network:read' },
-        { id: 'pppoe-boost', label: 'Speed Boost (On-Demand)', permission: 'network:read' },
+        { id: 'pppoe', label: 'Sesi & Traffic PPPoE', permission: 'network:read' },
+        { id: 'plans', label: 'Paket Bandwidth' },
+        { id: 'pppoe-control', label: 'Isolir & Speed Boost', permission: 'network:read' },
       ],
     },
     {
       id: 'customers-group',
-      label: 'Pelanggan',
+      label: 'Pelanggan & Tiket',
       icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z',
       permission: 'customer:read',
       children: [
-        { id: 'customers', label: 'Data Pelanggan FTTH', permission: 'customer:read' },
+        { id: 'customers', label: 'Pelanggan FTTH', permission: 'customer:read' },
         { id: 'tickets', label: 'Pendaftaran & Tiket', permission: 'ticket:read' },
       ],
     },
@@ -93,29 +102,27 @@ export function Sidebar({
       icon: 'M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2zM10 8.5a.5.5 0 11-1 0 .5.5 0 011 0zm5 5a.5.5 0 11-1 0 .5.5 0 011 0z',
       permission: 'invoice:read',
       children: [
-        { id: 'invoices', label: 'Daftar Tagihan', permission: 'invoice:read' },
-        { id: 'payments', label: 'Riwayat Pembayaran', permission: 'invoice:read' },
-        { id: 'agents', label: 'Mitra & Komisi Agen', permission: 'wallet:read' },
-        { id: 'whatsapp-gateway', label: 'WhatsApp & Auto-Reminder' },
-        { id: 'profit-loss', label: 'Laporan Laba Rugi & OPEX' },
+        { id: 'billing-ops', label: 'Tagihan & Pembayaran', permission: 'invoice:read' },
+        { id: 'agents', label: 'Mitra Agen', permission: 'wallet:read' },
+        { id: 'whatsapp-gateway', label: 'WhatsApp Gateway' },
+        { id: 'profit-loss', label: 'Laba Rugi & OPEX' },
       ],
     },
     {
       id: 'infra-group',
-      label: 'Jaringan & OLT',
+      label: 'Infrastruktur & GIS',
       icon: 'M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01',
       permission: 'network:read',
       children: [
-        { id: 'network', label: 'MikroTik Core & BNG', permission: 'network:read' },
-        { id: 'network-monitor', label: 'Monitoring Telemetri', permission: 'network:read' },
-        { id: 'olt', label: 'OLT & Redaman Optik', permission: 'olt:read' },
-        { id: 'topology-gis', label: 'Peta Topologi & ODP (GIS)', permission: 'olt:read' },
+        { id: 'network', label: 'Core BNG & Outbox', permission: 'network:read' },
+        { id: 'topology-gis', label: 'Peta Topologi (GIS)', permission: 'olt:read' },
         { id: 'inventory', label: 'Stok & Perangkat', permission: 'inventory:read' },
       ],
     },
   ];
 
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    'monitoring-group': true,
     'ppp-group': true,
     'customers-group': true,
     'billing-group': true,
@@ -259,7 +266,7 @@ export function Sidebar({
                     >
                       <span className="truncate">{child.label}</span>
                       {isChildActive && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0"></span>
+                        <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
                       )}
                     </button>
                   );
@@ -278,12 +285,12 @@ export function Sidebar({
         title="Core MikroTik Live — CCR2004 (192.168.101.1)"
         className="mt-2 py-2.5 rounded-xl bg-ink-50 dark:bg-ink-800/60 border border-ink-200/80 dark:border-ink-700/80 flex items-center justify-center shrink-0"
       >
-        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
       </div>
     ) : (
       <div className="p-3 bg-ink-50/80 dark:bg-ink-800/50 rounded-xl border border-ink-200/80 dark:border-ink-700/80 text-[11px] text-ink-500 dark:text-ink-400 mt-2 shrink-0">
         <div className="text-ink-700 dark:text-ink-200 font-medium mb-1 flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           <span>Core MikroTik Live</span>
         </div>
         <p className="text-[11px] tabular-nums text-ink-400 dark:text-ink-500 leading-tight">
@@ -294,13 +301,11 @@ export function Sidebar({
 
   return (
     <>
-      {/* Desktop Collapsible Sidebar (Scrollable Independently) */}
       <aside
         className={`${
           isCollapsed ? 'w-[70px]' : 'w-64'
         } shrink-0 h-full min-h-0 overflow-hidden border-r border-ink-200/80 dark:border-ink-700/80 bg-white dark:bg-ink-900 p-3 hidden md:flex flex-col transition-all duration-200 ease-in-out`}
       >
-        {/* Header Sidebar Fixed */}
         <div
           className={`flex items-center ${
             isCollapsed ? 'justify-center' : 'justify-between px-2.5'
@@ -334,16 +339,13 @@ export function Sidebar({
           </button>
         </div>
 
-        {/* Scrollable Menu List */}
         <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1 pb-2">
           {renderMenuList(isCollapsed)}
         </nav>
 
-        {/* Footer Router Status Fixed */}
         {renderRouterFooter(isCollapsed)}
       </aside>
 
-      {/* Floating Trigger Button for Mobile (< md) */}
       {controlledMobileOpen === undefined && !isMobileOpen && (
         <button
           type="button"
@@ -358,20 +360,17 @@ export function Sidebar({
         </button>
       )}
 
-      {/* Mobile Drawer Slide-Over (< md) */}
       <div
         className={`md:hidden fixed inset-0 z-50 transition-opacity duration-200 ${
           isMobileOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
         aria-hidden={!isMobileOpen}
       >
-        {/* Backdrop */}
         <div
           onClick={handleCloseMobile}
           className="fixed inset-0 bg-ink-900/45 backdrop-blur-xs"
         />
 
-        {/* Drawer Panel */}
         <aside
           className={`fixed inset-y-0 left-0 w-72 max-w-[82vw] bg-white dark:bg-ink-900 border-r border-ink-200/80 dark:border-ink-700/80 p-4 flex flex-col justify-between shadow-2xl transform transition-transform duration-250 ease-out ${
             isMobileOpen ? 'translate-x-0' : '-translate-x-full'

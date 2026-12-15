@@ -3,8 +3,22 @@ import {
   whatsappApi,
   type WaGatewayConfig,
   type WaOutboxLogItem,
-} from '../api/client';
-import { useAuth } from '../auth/AuthContext';
+} from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
+import { CustomSelect } from '../../components/CustomSelect';
+
+const WA_PROVIDER_OPTIONS = [
+  { value: 'fonnte', label: 'Fonnte' },
+  { value: 'wablas', label: 'Wablas' },
+  { value: 'waha', label: 'WAHA', subLabel: 'WhatsApp HTTP API' },
+  { value: 'gowa', label: 'GOWA', subLabel: 'Go-WhatsApp' },
+  { value: 'custom', label: 'Custom Webhook' },
+] as const;
+
+const REMINDER_HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => ({
+  value: String(hour),
+  label: `Pukul ${String(hour).padStart(2, '0')}:00 WIB`,
+}));
 
 export function WhatsAppGatewayPage() {
   const { can } = useAuth();
@@ -147,7 +161,6 @@ export function WhatsAppGatewayPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="page-title">WhatsApp Gateway & Auto-Reminder Tagihan</h2>
@@ -193,7 +206,6 @@ export function WhatsAppGatewayPage() {
         </div>
       )}
 
-      {/* Form Pengaturan Gateway & Template */}
       <form onSubmit={(e) => void handleSaveConfig(e)} className="surface p-5 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-100 dark:border-ink-700/80 pb-3.5">
           <div>
@@ -218,21 +230,14 @@ export function WhatsAppGatewayPage() {
           </label>
         </div>
 
-        {/* Koneksi API */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
             <label className="block text-xs font-medium mb-1">Provider WhatsApp</label>
-            <select
+            <CustomSelect
               value={config.provider}
-              onChange={(e) => handleProviderChange(e.target.value)}
-              className="field"
-            >
-              <option value="fonnte">Fonnte</option>
-              <option value="wablas">Wablas</option>
-              <option value="waha">WAHA (WhatsApp HTTP API)</option>
-              <option value="gowa">GOWA (Go-WhatsApp)</option>
-              <option value="custom">Custom Webhook</option>
-            </select>
+              onChange={handleProviderChange}
+              options={WA_PROVIDER_OPTIONS}
+            />
           </div>
 
           <div>
@@ -260,21 +265,14 @@ export function WhatsAppGatewayPage() {
 
           <div>
             <label className="block text-xs font-medium mb-1">Jam Kirim Otomatis (WIB)</label>
-            <select
-              value={config.reminder_hour}
-              onChange={(e) => setConfig({ ...config, reminder_hour: Number(e.target.value) })}
-              className="field"
-            >
-              {Array.from({ length: 24 }, (_, hour) => (
-                <option key={hour} value={hour}>
-                  Pukul {String(hour).padStart(2, '0')}:00 WIB
-                </option>
-              ))}
-            </select>
+            <CustomSelect
+              value={String(config.reminder_hour)}
+              onChange={(val) => setConfig({ ...config, reminder_hour: Number(val) })}
+              options={REMINDER_HOUR_OPTIONS}
+            />
           </div>
         </div>
 
-        {/* URL Portal Pembayaran QRIS */}
         <div>
           <label className="block text-xs font-medium mb-1">
             URL Dasar Portal Pembayaran / QRIS Pelanggan
@@ -292,7 +290,6 @@ export function WhatsAppGatewayPage() {
           </p>
         </div>
 
-        {/* Toggle Jenis Notifikasi */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <label className="surface-muted p-3 rounded-xl border border-ink-200/60 dark:border-ink-700/60 flex items-center gap-2.5 text-xs cursor-pointer">
             <input
@@ -335,7 +332,6 @@ export function WhatsAppGatewayPage() {
           </label>
         </div>
 
-        {/* Info Variabel Template */}
         <div className="p-3 rounded-xl bg-brand-50/70 dark:bg-brand-500/10 border border-brand-200/70 dark:border-brand-500/25 text-[11px] text-ink-600 dark:text-ink-300 leading-relaxed">
           <span className="font-semibold text-brand-700 dark:text-brand-300">Variabel Dinamis:</span>{' '}
           <code>{'{{nama}}'}</code>, <code>{'{{kode_pelanggan}}'}</code>,{' '}
@@ -345,7 +341,6 @@ export function WhatsAppGatewayPage() {
           <code>{'{{metode_bayar}}'}</code>
         </div>
 
-        {/* Editor 4 Template Pesan */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-medium mb-1">1. Template Reminder H-3</label>
@@ -403,7 +398,6 @@ export function WhatsAppGatewayPage() {
         )}
       </form>
 
-      {/* Panel Uji Kirim Pesan Manual */}
       {can('billing:write') && (
         <form onSubmit={(e) => void handleSendTest(e)} className="surface p-5 space-y-3.5">
           <div>
@@ -439,7 +433,6 @@ export function WhatsAppGatewayPage() {
         </form>
       )}
 
-      {/* Tabel Riwayat Outbox WhatsApp */}
       <div className="surface overflow-hidden">
         <div className="p-4 border-b border-ink-100 dark:border-ink-700/80 flex items-center justify-between">
           <div>

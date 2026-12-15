@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { useAuth } from '../auth/AuthContext';
-import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../../auth/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 
 export function LoginPage({ onGoToPortal }: { onGoToPortal?: () => void }) {
   const { login, error } = useAuth();

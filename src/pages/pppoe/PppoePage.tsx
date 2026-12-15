@@ -1,20 +1,37 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   networkApi,
   type NetworkRouterSummary,
   type PppActiveSessionSummary,
   type PppSecretSummary,
   type InterfaceTrafficSummary,
-} from '../api/client';
+} from '../../api/client';
+import { CustomSelect } from '../../components/CustomSelect';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 
-export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | 'secrets' | 'traffic' }) {
+export function PppoePage({
+  initialTab = 'active',
+}: {
+  initialTab?: 'active' | 'secrets' | 'traffic';
+}) {
   const [routers, setRouters] = useState<NetworkRouterSummary[]>([]);
   const [selectedRouterId, setSelectedRouterId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'active' | 'secrets' | 'traffic'>(initialTab);
+  const [isPageVisible, setIsPageVisible] = useState<boolean>(() =>
+    typeof document === 'undefined' ? true : document.visibilityState === 'visible',
+  );
 
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      setIsPageVisible(document.visibilityState === 'visible');
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, []);
 
   const [activeSessions, setActiveSessions] = useState<PppActiveSessionSummary[]>([]);
   const [secrets, setSecrets] = useState<PppSecretSummary[]>([]);
@@ -26,6 +43,7 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [kickTargetUser, setKickTargetUser] = useState<string | null>(null);
   const [kickingUser, setKickingUser] = useState<string | null>(null);
 
   useEffect(() => {
@@ -44,7 +62,7 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null;
-    if (activeTab === 'traffic' && monitoredUser && selectedRouterId) {
+    if (activeTab === 'traffic' && monitoredUser && selectedRouterId && isPageVisible) {
       void fetchTraffic(selectedRouterId, monitoredUser);
       timer = setInterval(() => {
         void fetchTraffic(selectedRouterId, monitoredUser);
@@ -53,7 +71,29 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
     return () => {
       if (timer) clearInterval(timer);
     };
-  }, [activeTab, monitoredUser, selectedRouterId]);
+  }, [activeTab, monitoredUser, selectedRouterId, isPageVisible]);
+
+  const routerOptions = useMemo(
+    () =>
+      routers.map((r) => ({
+        value: r.id,
+        label: `${r.nama} (${r.host})`,
+        subLabel: `${r.kode} • ${r.isActive ? 'Aktif' : 'Nonaktif'}`,
+      })),
+    [routers],
+  );
+
+  const monitoredUserOptions = useMemo(
+    () => [
+      { value: '', label: '-- Pilih Sesi Aktif --' },
+      ...activeSessions.map((s) => ({
+        value: s.username,
+        label: s.username,
+        subLabel: s.address || 'No IP',
+      })),
+    ],
+    [activeSessions],
+  );
 
   const fetchTraffic = async (rId: string, username: string) => {
     try {
@@ -109,10 +149,9 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
     }
   };
 
-  const handleKick = async (username: string) => {
-    if (!window.confirm(`Yakin ingin menendang (kick) sesi PPPoE user '${username}'? Pelanggan akan reconnect otomatis.`)) {
-      return;
-    }
+  const executeKick = async () => {
+    if (!kickTargetUser) return;
+    const username = kickTargetUser;
     try {
       setKickingUser(username);
       setError(null);
@@ -123,9 +162,11 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
         setSuccessMsg(`Perintah kick terkirim untuk '${username}'.`);
       }
       setTimeout(() => setSuccessMsg(null), 4000);
+      setKickTargetUser(null);
       await loadActiveSessions(selectedRouterId);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      setKickTargetUser(null);
     } finally {
       setKickingUser(null);
     }
@@ -142,7 +183,6 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
 
   return (
     <div className="space-y-6 antialiased text-slate-700 dark:text-slate-200">
-      {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold tracking-tight flex items-center gap-2 text-slate-800 dark:text-slate-100">
@@ -156,25 +196,22 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <label className="text-xs font-medium whitespace-nowrap text-ink-600 dark:text-ink-300">
             Pilih Router:
           </label>
-          <select
+          <CustomSelect
             value={selectedRouterId}
-            onChange={(e) => setSelectedRouterId(e.target.value)}
-            className="px-3 py-1.5 rounded-xl bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-700 text-xs font-medium text-ink-700 dark:text-ink-200 focus:outline-none focus:ring-2 focus:ring-brand-500/40 shadow-sm"
-          >
-            {routers.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.nama} ({r.host})
-              </option>
-            ))}
-          </select>
+            onChange={setSelectedRouterId}
+            options={routerOptions}
+            className="w-56"
+          />
           <button
+            type="button"
             onClick={() => {
               if (activeTab === 'active') void loadActiveSessions(selectedRouterId);
-              else void loadSecrets(selectedRouterId);
+              else if (activeTab === 'secrets') void loadSecrets(selectedRouterId);
+              else if (monitoredUser) void fetchTraffic(selectedRouterId, monitoredUser);
             }}
             disabled={loading || !selectedRouterId}
             className="btn-ghost text-xs font-medium flex items-center gap-1.5 disabled:opacity-50"
@@ -187,25 +224,24 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
         </div>
       </div>
 
-      {/* Alerts */}
       {error && (
         <div className="p-3 bg-accent-50 dark:bg-accent-500/10 border border-accent-200 dark:border-accent-500/30 text-accent-700 dark:text-accent-300 rounded-xl flex items-center gap-2 text-xs font-normal">
-          <span className="w-1.5 h-1.5 rounded-full bg-accent-500"></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-accent-500" />
           <span>{error}</span>
         </div>
       )}
       {successMsg && (
         <div className="p-3 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 rounded-xl flex items-center gap-2 text-xs font-normal">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
           <span>{successMsg}</span>
         </div>
       )}
 
-      {/* Navigation Tabs */}
-      <div className="flex border-b border-ink-200 dark:border-ink-700 gap-6 text-xs font-medium">
+      <div className="flex border-b border-ink-200 dark:border-ink-700 gap-6 text-xs font-medium overflow-x-auto">
         <button
+          type="button"
           onClick={() => setActiveTab('active')}
-          className={`pb-3 transition flex items-center gap-2 ${activeTab === 'active' ? 'tab-active' : 'tab-idle'}`}
+          className={`pb-3 transition flex items-center gap-2 whitespace-nowrap ${activeTab === 'active' ? 'tab-active' : 'tab-idle'}`}
         >
           <span>Sesi Aktif Online</span>
           <span className="counter-pill font-medium tabular-nums">
@@ -213,8 +249,9 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
           </span>
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('secrets')}
-          className={`pb-3 transition flex items-center gap-2 ${activeTab === 'secrets' ? 'tab-active' : 'tab-idle'}`}
+          className={`pb-3 transition flex items-center gap-2 whitespace-nowrap ${activeTab === 'secrets' ? 'tab-active' : 'tab-idle'}`}
         >
           <span>PPPoE Secrets (Akun Terdaftar)</span>
           <span className="counter-pill font-medium tabular-nums">
@@ -222,8 +259,9 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
           </span>
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('traffic')}
-          className={`pb-3 transition flex items-center gap-2 ${activeTab === 'traffic' ? 'tab-active' : 'tab-idle'}`}
+          className={`pb-3 transition flex items-center gap-2 whitespace-nowrap ${activeTab === 'traffic' ? 'tab-active' : 'tab-idle'}`}
         >
           <span>Live Traffic Rate (Kbps/Mbps)</span>
           {monitoredUser && (
@@ -234,7 +272,6 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
         </button>
       </div>
 
-      {/* Tab 1: Active Sessions */}
       {activeTab === 'active' && (
         <div className="surface overflow-hidden">
           <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -269,7 +306,7 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
                   activeSessions.map((s) => (
                     <tr key={s.id} className="hover:bg-ink-50/70 dark:hover:bg-ink-800/50 transition">
                       <td className="p-3.5 font-medium text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                         <span>{s.username}</span>
                       </td>
                       <td className="p-3.5 font-mono tabular-nums text-slate-600 dark:text-slate-300">
@@ -288,6 +325,7 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
                       </td>
                       <td className="p-3.5 text-right flex items-center justify-end gap-2">
                         <button
+                          type="button"
                           onClick={() => {
                             setMonitoredUser(s.username);
                             setActiveTab('traffic');
@@ -301,20 +339,12 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
                           <span>Live Rate</span>
                         </button>
                         <button
-                          onClick={() => void handleKick(s.username)}
+                          type="button"
+                          onClick={() => setKickTargetUser(s.username)}
                           disabled={kickingUser === s.username}
                           className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-300 font-medium transition inline-flex items-center gap-1 disabled:opacity-50"
                         >
-                          {kickingUser === s.username ? (
-                            <span>Memproses...</span>
-                          ) : (
-                            <>
-                              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                              </svg>
-                              <span>Kick</span>
-                            </>
-                          )}
+                          <span>{kickingUser === s.username ? 'Memproses...' : 'Kick'}</span>
                         </button>
                       </td>
                     </tr>
@@ -326,7 +356,6 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
         </div>
       )}
 
-      {/* Tab 2: Secrets */}
       {activeTab === 'secrets' && (
         <div className="surface overflow-hidden">
           <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -389,34 +418,29 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
         </div>
       )}
 
-      {/* Tab 3: Live Traffic */}
       {activeTab === 'traffic' && (
         <div className="bg-white dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
             <div>
               <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
+                <span className={`w-2.5 h-2.5 rounded-full ${isPageVisible && monitoredUser ? 'bg-emerald-500 animate-ping' : 'bg-slate-400'}`} />
                 Monitoring Bandwidth Real-Time (Live Traffic)
               </h3>
               <p className="text-xs mt-1 text-slate-500 dark:text-slate-400">
-                Mengukur transfer rate download & upload interface PPPoE secara langsung per 2 detik.
+                {isPageVisible
+                  ? 'Mengukur transfer rate download & upload interface PPPoE secara langsung per 2 detik.'
+                  : 'Polling dijeda otomatis karena tab browser sedang tidak terlihat.'}
               </p>
             </div>
 
             <div className="flex items-center gap-2">
               <label className="text-xs font-medium text-slate-600 dark:text-slate-300">Pilih Klien Aktif:</label>
-              <select
+              <CustomSelect
                 value={monitoredUser || ''}
-                onChange={(e) => setMonitoredUser(e.target.value || null)}
-                className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
-              >
-                <option value="">-- Pilih Sesi Aktif --</option>
-                {activeSessions.map((s) => (
-                  <option key={s.id} value={s.username}>
-                    {s.username} ({s.address || 'No IP'})
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setMonitoredUser(val || null)}
+                options={monitoredUserOptions}
+                className="w-52"
+              />
             </div>
           </div>
 
@@ -427,13 +451,9 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
           ) : (
             <div className="space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Download Card */}
                 <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-50/90 to-teal-50/40 dark:from-emerald-950/40 dark:to-slate-900 border border-emerald-200/80 dark:border-emerald-800/40">
                   <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-300">
                     <span className="text-xs font-semibold flex items-center gap-1.5">
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-                      </svg>
                       Kecepatan Download (Rx Rate)
                     </span>
                     <span className="text-[11px] font-medium text-emerald-600/80 dark:text-emerald-400/80">
@@ -442,22 +462,18 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
                   </div>
                   <div className="mt-3 flex items-baseline gap-2 text-slate-800 dark:text-white">
                     <span className="text-3xl font-bold tracking-tight tabular-nums">
-                      {((Number(trafficData?.rxBps ?? '0')) / 1000000).toFixed(2)}
+                      {(Number(trafficData?.rxBps ?? '0') / 1000000).toFixed(2)}
                     </span>
                     <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">Mbps</span>
                   </div>
                   <div className="mt-1.5 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-                    ≈ {((Number(trafficData?.rxBps ?? '0')) / 1000).toFixed(0)} Kbps
+                    ≈ {(Number(trafficData?.rxBps ?? '0') / 1000).toFixed(0)} Kbps
                   </div>
                 </div>
 
-                {/* Upload Card */}
                 <div className="p-5 rounded-2xl bg-gradient-to-br from-blue-50/90 to-indigo-50/40 dark:from-blue-950/40 dark:to-slate-900 border border-blue-200/80 dark:border-blue-800/40">
                   <div className="flex items-center justify-between text-blue-700 dark:text-blue-300">
                     <span className="text-xs font-semibold flex items-center gap-1.5">
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M5 10l7-7m0 0l7 7m-7-7v18" />
-                      </svg>
                       Kecepatan Upload (Tx Rate)
                     </span>
                     <span className="text-[11px] font-medium text-blue-600/80 dark:text-blue-400/80">
@@ -466,20 +482,23 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
                   </div>
                   <div className="mt-3 flex items-baseline gap-2 text-slate-800 dark:text-white">
                     <span className="text-3xl font-bold tracking-tight tabular-nums">
-                      {((Number(trafficData?.txBps ?? '0')) / 1000000).toFixed(2)}
+                      {(Number(trafficData?.txBps ?? '0') / 1000000).toFixed(2)}
                     </span>
                     <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">Mbps</span>
                   </div>
                   <div className="mt-1.5 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-                    ≈ {((Number(trafficData?.txBps ?? '0')) / 1000).toFixed(0)} Kbps
+                    ≈ {(Number(trafficData?.txBps ?? '0') / 1000).toFixed(0)} Kbps
                   </div>
                 </div>
               </div>
 
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <div className="flex items-center gap-2">
                   <span>
-                    Interface: <code className="font-mono text-slate-700 dark:text-slate-300">&lt;pppoe-{monitoredUser}&gt;</code>
+                    Interface:{' '}
+                    <code className="font-mono text-slate-700 dark:text-slate-300">
+                      {'<pppoe-' + monitoredUser + '>'}
+                    </code>
                   </span>
                   {trafficLoading && <span className="text-indigo-500 dark:text-indigo-400 animate-pulse">(Polling...)</span>}
                 </div>
@@ -491,6 +510,21 @@ export function PppoePage({ initialTab = 'active' }: { initialTab?: 'active' | '
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(kickTargetUser)}
+        tone="danger"
+        title="Tendang (Kick) Sesi PPPoE?"
+        description={
+          kickTargetUser
+            ? `Sesi PPPoE aktif untuk user '${kickTargetUser}' akan diputus dari router dan perangkat pelanggan akan mencoba reconnect otomatis.`
+            : ''
+        }
+        confirmLabel="Ya, Kick Sesi"
+        busy={Boolean(kickingUser)}
+        onConfirm={() => void executeKick()}
+        onCancel={() => setKickTargetUser(null)}
+      />
     </div>
   );
 }

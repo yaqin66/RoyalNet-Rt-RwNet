@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
-import { LoginPage } from './pages/LoginPage';
+import { LoginPage } from './pages/auth/LoginPage';
 import { DashboardLayout } from './components/DashboardLayout';
-import { PortalPage } from './pages/PortalPage';
-import { AgentPortalPage } from './pages/AgentPortalPage';
+import { PortalPage } from './pages/portals/PortalPage';
+import { AgentPortalPage } from './pages/portals/AgentPortalPage';
 
 const PORTAL_PROFILE_STORAGE_KEY = 'royalnet_portal_profile';
 const LAST_ACTIVE_STORAGE_KEY = 'royalnet_staff_last_active_at';
@@ -67,9 +67,31 @@ function MainRouter() {
     return () => window.removeEventListener('hashchange', handleHash);
   }, []);
 
+  // Jika user sudah login dan path sedang berada di /login atau /, arahkan ke /dashboard
+  useEffect(() => {
+    if (typeof window === 'undefined' || loading || !user) return;
+    const cleanPath = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+    if (cleanPath === '' || cleanPath === '/login') {
+      window.history.replaceState(null, '', '/dashboard');
+    }
+  }, [user, loading]);
+
   // Auto-logout jika tidak ada aktivitas selama 30 menit saat sesi staf aktif
   useEffect(() => {
-    if (!user || loading || typeof window === 'undefined') return;
+    if (typeof window === 'undefined') return;
+
+    const resetRouteToLogin = () => {
+      if (window.location.pathname.toLowerCase().replace(/\/+$/, '') !== '/login') {
+        window.history.replaceState(null, '', '/login');
+      }
+    };
+
+    if (!loading && !user) {
+      resetRouteToLogin();
+      return;
+    }
+
+    if (!user || loading) return;
 
     const recordActivity = () => {
       try {
@@ -85,6 +107,7 @@ function MainRouter() {
         const lastActive = raw ? Number(raw) : Date.now();
         if (Number.isFinite(lastActive) && Date.now() - lastActive >= IDLE_TIMEOUT_MS) {
           window.localStorage.removeItem(LAST_ACTIVE_STORAGE_KEY);
+          resetRouteToLogin();
           void logout();
         }
       } catch {

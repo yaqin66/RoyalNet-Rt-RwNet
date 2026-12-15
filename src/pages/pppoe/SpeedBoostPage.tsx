@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   networkApi,
   customersApi,
@@ -6,7 +6,10 @@ import {
   type SpeedBoostSummary,
   type CustomerSummary,
   type ServicePlan,
-} from '../api/client';
+} from '../../api/client';
+import { CustomSelect } from '../../components/CustomSelect';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { FormModal } from '../../components/FormModal';
 
 export function SpeedBoostPage() {
   const [boosts, setBoosts] = useState<SpeedBoostSummary[]>([]);
@@ -23,6 +26,9 @@ export function SpeedBoostPage() {
   const [durationHours, setDurationHours] = useState(24);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const [cancelTarget, setCancelTarget] = useState<SpeedBoostSummary | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => {
     void loadData();
@@ -58,6 +64,28 @@ export function SpeedBoostPage() {
     }
   };
 
+  const customerOptions = useMemo(
+    () => [
+      { value: '', label: '-- Pilih Pelanggan --' },
+      ...customers.map((c) => ({
+        value: c.id,
+        label: `${c.fullName} (${c.pppoeUsername || c.customerCode})`,
+        subLabel: c.planNama || undefined,
+      })),
+    ],
+    [customers],
+  );
+
+  const planProfileOptions = useMemo(
+    () =>
+      plans.map((p) => ({
+        value: p.mikrotikProfileName,
+        label: `${p.nama} (${p.mikrotikProfileName})`,
+        subLabel: `${p.speedDownKbps / 1000} Mbps`,
+      })),
+    [plans],
+  );
+
   const handleCreateBoost = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCustomerId || !boostProfileName) return;
@@ -82,27 +110,26 @@ export function SpeedBoostPage() {
     }
   };
 
-  const handleCancelBoost = async (boostId: string) => {
-    if (!window.confirm('Yakin ingin membatalkan Speed Boost ini lebih awal? Profil akan dikembalikan ke paket semula.')) {
-      return;
-    }
+  const executeCancelBoost = async () => {
+    if (!cancelTarget) return;
     try {
-      setLoading(true);
+      setCancelling(true);
       setError(null);
-      await networkApi.cancelSpeedBoost(boostId);
-      setSuccessMsg('Speed Boost berhasil dibatalkan. Profil dikembalikan ke normal!');
+      await networkApi.cancelSpeedBoost(cancelTarget.id);
+      setSuccessMsg(`Speed Boost '${cancelTarget.fullName}' dibatalkan. Profil kembali normal!`);
       setTimeout(() => setSuccessMsg(null), 4000);
+      setCancelTarget(null);
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      setCancelTarget(null);
     } finally {
-      setLoading(false);
+      setCancelling(false);
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="page-title flex items-center gap-2">
@@ -141,23 +168,20 @@ export function SpeedBoostPage() {
         </div>
       </div>
 
-      {/* Alert Error */}
       {error && (
         <div className="p-3.5 rounded-xl bg-accent-50 dark:bg-accent-500/10 border border-accent-200/80 dark:border-accent-500/30 text-accent-700 dark:text-accent-300 text-xs flex items-center gap-2.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0"></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      {/* Alert Success */}
       {successMsg && (
         <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
 
-      {/* Table */}
       <div className="surface overflow-hidden">
         <div className="p-4 border-b border-ink-100 dark:border-ink-700/80 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-ink-800 dark:text-ink-100">
@@ -215,20 +239,18 @@ export function SpeedBoostPage() {
                       <td className="py-3.5 px-4">
                         {isActive ? (
                           <span className="badge-success inline-flex items-center gap-1.5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                             <span>Sedang Aktif</span>
                           </span>
                         ) : (
-                          <span className="badge-neutral capitalize">
-                            {b.boostStatus}
-                          </span>
+                          <span className="badge-neutral capitalize">{b.boostStatus}</span>
                         )}
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         {isActive && (
                           <button
                             type="button"
-                            onClick={() => void handleCancelBoost(b.id)}
+                            onClick={() => setCancelTarget(b)}
                             className="btn-danger py-1.5 text-[11px]"
                           >
                             Batalkan
@@ -244,118 +266,105 @@ export function SpeedBoostPage() {
         </div>
       </div>
 
-      {/* Modal Aktivasi Turbo Speed Boost */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-900/45 backdrop-blur-xs">
-          <div className="w-full max-w-md surface p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-ink-100 dark:border-ink-700/80 pb-3.5">
-              <h3 className="text-sm font-semibold text-ink-800 dark:text-ink-100 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-brand-500"></span>
-                <span>Aktifkan Turbo Speed Boost</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowModal(false)}
-                aria-label="Tutup modal"
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-ink-400 hover:text-ink-700 hover:bg-ink-100 dark:hover:text-ink-200 dark:hover:bg-ink-700 transition"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateBoost} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
-                  Pilih Pelanggan <span className="text-accent-500">*</span>
-                </label>
-                <select
-                  value={selectedCustomerId}
-                  onChange={(e) => setSelectedCustomerId(e.target.value)}
-                  required
-                  className="field"
-                >
-                  <option value="">-- Pilih Pelanggan --</option>
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.fullName} ({c.pppoeUsername || c.customerCode})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
-                  Profil Target Turbo (MikroTik) <span className="text-accent-500">*</span>
-                </label>
-                <select
-                  value={boostProfileName}
-                  onChange={(e) => setBoostProfileName(e.target.value)}
-                  required
-                  className="field"
-                >
-                  {plans.map((p) => (
-                    <option key={p.id} value={p.mikrotikProfileName}>
-                      {p.nama} ({p.mikrotikProfileName}) - {p.speedDownKbps / 1000} Mbps
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
-                  Durasi Turbo Aktif
-                </label>
-                <div className="grid grid-cols-4 gap-2">
-                  {[6, 12, 24, 72].map((hrs) => (
-                    <button
-                      key={hrs}
-                      type="button"
-                      onClick={() => setDurationHours(hrs)}
-                      className={`py-2 rounded-xl text-xs font-medium tabular-nums transition border ${
-                        durationHours === hrs
-                          ? 'bg-brand-600 text-white border-brand-600 shadow-xs'
-                          : 'bg-ink-50 dark:bg-ink-800/80 text-ink-600 dark:text-ink-300 border-ink-200/80 dark:border-ink-700 hover:border-brand-300 dark:hover:border-brand-500/50'
-                      }`}
-                    >
-                      {hrs < 24 ? `${hrs} Jam` : `${hrs / 24} Hari`}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
-                  Catatan
-                </label>
-                <textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Contoh: Permintaan hajatan keluarga..."
-                  rows={2}
-                  className="field resize-none leading-relaxed"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2.5 pt-3 border-t border-ink-100 dark:border-ink-700/80">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="btn-ghost"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="btn-primary disabled:opacity-50"
-                >
-                  {submitting ? 'Mengaktifkan...' : 'Aktifkan Turbo'}
-                </button>
-              </div>
-            </form>
+      <FormModal
+        open={showModal}
+        title="Aktifkan Turbo Speed Boost"
+        subtitle="Profil bandwidth akan kembali otomatis ke paket dasar setelah durasi selesai"
+        maxWidthClass="max-w-md"
+        onClose={() => setShowModal(false)}
+      >
+        <form onSubmit={handleCreateBoost} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
+              Pilih Pelanggan <span className="text-accent-500">*</span>
+            </label>
+            <CustomSelect
+              required
+              value={selectedCustomerId}
+              onChange={setSelectedCustomerId}
+              options={customerOptions}
+            />
           </div>
-        </div>
-      )}
+
+          <div>
+            <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
+              Profil Target Turbo (MikroTik) <span className="text-accent-500">*</span>
+            </label>
+            <CustomSelect
+              required
+              value={boostProfileName}
+              onChange={setBoostProfileName}
+              options={planProfileOptions}
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
+              Durasi Turbo Aktif
+            </label>
+            <div className="grid grid-cols-4 gap-2">
+              {[6, 12, 24, 72].map((hrs) => (
+                <button
+                  key={hrs}
+                  type="button"
+                  onClick={() => setDurationHours(hrs)}
+                  className={`py-2 rounded-xl text-xs font-medium tabular-nums transition border ${durationHours === hrs
+                      ? 'bg-brand-600 text-white border-brand-600 shadow-xs'
+                      : 'bg-ink-50 dark:bg-ink-800/80 text-ink-600 dark:text-ink-300 border-ink-200/80 dark:border-ink-700 hover:border-brand-300 dark:hover:border-brand-500/50'
+                    }`}
+                >
+                  {hrs < 24 ? `${hrs} Jam` : `${hrs / 24} Hari`}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
+              Catatan
+            </label>
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Contoh: Permintaan hajatan keluarga..."
+              rows={2}
+              className="field resize-none leading-relaxed"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-ink-100 dark:border-ink-700/80">
+            <button
+              type="button"
+              onClick={() => setShowModal(false)}
+              className="btn-ghost"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="btn-primary disabled:opacity-50"
+            >
+              {submitting ? 'Mengaktifkan...' : 'Aktifkan Turbo'}
+            </button>
+          </div>
+        </form>
+      </FormModal>
+
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        tone="warning"
+        title="Batalkan Speed Boost?"
+        description={
+          cancelTarget
+            ? `Turbo Speed Boost untuk '${cancelTarget.fullName}' akan dihentikan lebih awal dan profil PPPoE dikembalikan ke '${cancelTarget.baseProfileName}'.`
+            : ''
+        }
+        confirmLabel="Ya, Batalkan Boost"
+        busy={cancelling}
+        onConfirm={() => void executeCancelBoost()}
+        onCancel={() => setCancelTarget(null)}
+      />
     </div>
   );
 }

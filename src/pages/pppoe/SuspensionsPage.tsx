@@ -1,6 +1,6 @@
-// src/pages/SuspensionsPage.tsx (Full Code)
-import { useEffect, useState } from 'react';
-import { invoicesApi, networkApi, type SuspensionCustomerSummary } from '../api/client';
+﻿import { useEffect, useState } from 'react';
+import { invoicesApi, networkApi, type SuspensionCustomerSummary } from '../../api/client';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 
 export function SuspensionsPage() {
   const [suspensions, setSuspensions] = useState<SuspensionCustomerSummary[]>([]);
@@ -13,6 +13,9 @@ export function SuspensionsPage() {
   const [promiseDate, setPromiseDate] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
+
+  const [isolateTarget, setIsolateTarget] = useState<SuspensionCustomerSummary | null>(null);
+  const [isolating, setIsolating] = useState(false);
 
   useEffect(() => {
     void loadData();
@@ -74,22 +77,24 @@ export function SuspensionsPage() {
     }
   };
 
-  const handleManualIsolate = async (cust: SuspensionCustomerSummary) => {
-    if (!window.confirm(`Yakin ingin mengisolir manual pelanggan '${cust.fullName}'?`)) return;
+  const executeManualIsolate = async () => {
+    if (!isolateTarget) return;
     try {
-      setLoading(true);
+      setIsolating(true);
       setError(null);
       await networkApi.manualIsolate({
-        customerId: cust.id,
+        customerId: isolateTarget.id,
         reason: 'Manual suspend oleh staf',
       });
-      setSuccessMsg(`Pelanggan '${cust.fullName}' berhasil diisolir!`);
+      setSuccessMsg(`Pelanggan '${isolateTarget.fullName}' berhasil diisolir!`);
       setTimeout(() => setSuccessMsg(null), 4000);
+      setIsolateTarget(null);
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      setIsolateTarget(null);
     } finally {
-      setLoading(false);
+      setIsolating(false);
     }
   };
 
@@ -134,14 +139,14 @@ export function SuspensionsPage() {
 
       {error && (
         <div className="p-3.5 rounded-xl bg-accent-50 dark:bg-accent-500/10 border border-accent-200/80 dark:border-accent-500/30 text-accent-700 dark:text-accent-300 text-xs flex items-center gap-2.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0"></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {successMsg && (
         <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
@@ -233,7 +238,7 @@ export function SuspensionsPage() {
                           {isNormal && (
                             <button
                               type="button"
-                              onClick={() => void handleManualIsolate(cust)}
+                              onClick={() => setIsolateTarget(cust)}
                               className="btn-danger py-1.5 text-[11px]"
                             >
                               Isolir
@@ -255,7 +260,7 @@ export function SuspensionsPage() {
           <div className="w-full max-w-md surface p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-ink-100 dark:border-ink-700/80 pb-3.5">
               <h3 className="text-sm font-semibold text-ink-800 dark:text-ink-100 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-brand-500"></span>
+                <span className="w-2 h-2 rounded-full bg-brand-500" />
                 <span>Beri Dispensasi Janji Bayar</span>
               </h3>
               <button
@@ -327,6 +332,21 @@ export function SuspensionsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(isolateTarget)}
+        tone="danger"
+        title="Isolir Pelanggan Manual?"
+        description={
+          isolateTarget
+            ? `Pelanggan '${isolateTarget.fullName}' (${isolateTarget.customerCode}) akan diisolir dan profil/status koneksi PPPoE-nya akan dialihkan.`
+            : ''
+        }
+        confirmLabel="Ya, Isolir Sekarang"
+        busy={isolating}
+        onConfirm={() => void executeManualIsolate()}
+        onCancel={() => setIsolateTarget(null)}
+      />
     </div>
   );
 }

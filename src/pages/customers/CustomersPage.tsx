@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   agentsApi,
   customersApi,
@@ -8,8 +8,10 @@ import {
   type CustomerSummary,
   type ServicePlan,
   type NetworkRouterSummary,
-} from '../api/client';
-import { CustomSelect } from '../components/CustomSelect';
+} from '../../api/client';
+import { CustomSelect } from '../../components/CustomSelect';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { FormModal } from '../../components/FormModal';
 
 const CUSTOMER_STATUS_FILTER_OPTIONS = [
   { value: '', label: 'Semua Status' },
@@ -31,6 +33,7 @@ export function CustomersPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -58,6 +61,13 @@ export function CustomersPage() {
 
   const [deletingCustomer, setDeletingCustomer] = useState<CustomerSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   const planOptions = useMemo(
     () =>
@@ -105,12 +115,12 @@ export function CustomersPage() {
     setTimeout(() => setSuccessMsg(null), 6000);
   };
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const res = await customersApi.list({
-        search: search.trim() || undefined,
+        search: debouncedSearch || undefined,
         status: statusFilter || undefined,
         limit: 20,
       });
@@ -121,14 +131,13 @@ export function CustomersPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [debouncedSearch, statusFilter]);
 
   useEffect(() => {
     void loadData();
-    void loadPlansAndRouters();
-  }, [statusFilter]);
+  }, [loadData]);
 
-  const loadPlansAndRouters = async () => {
+  const loadPlansAndRouters = useCallback(async () => {
     try {
       const [pRes, rRes, aRes] = await Promise.all([
         plansApi.list({ isActive: true }),
@@ -138,16 +147,16 @@ export function CustomersPage() {
       setPlans(pRes);
       setRouters(rRes.data);
       setAgents(aRes.data);
-      if (pRes.length > 0 && !planId) {
-        setPlanId(pRes[0]!.id);
-      }
-      if (rRes.data.length > 0 && !networkRouterId) {
-        setNetworkRouterId(rRes.data[0]!.id);
-      }
+      setPlanId((prev) => prev || pRes[0]?.id || '');
+      setNetworkRouterId((prev) => prev || rRes.data[0]?.id || '');
     } catch {
-      // ignore initial dropdown fetch error
+      // abaikan error dropdown awal
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    void loadPlansAndRouters();
+  }, [loadPlansAndRouters]);
 
   const resetForm = () => {
     setFullName('');
@@ -168,7 +177,7 @@ export function CustomersPage() {
       const detail = await customersApi.getById(customer.publicId);
       setSelectedCustomer(detail);
     } catch {
-      // Gunakan data ringkasan jika getById gagal
+      // gunakan data ringkasan jika getById gagal
     } finally {
       setLoadingDetail(false);
     }
@@ -264,8 +273,7 @@ export function CustomersPage() {
           : '';
 
         showSuccess(
-          `Pelanggan '${fullName}' berhasil didaftarkan! ID & PPPoE: ${res.customerCode} | Masa aktif s/d ${
-            res.subscriptionEndDate || '-'
+          `Pelanggan '${fullName}' berhasil didaftarkan! ID & PPPoE: ${res.customerCode} | Masa aktif s/d ${res.subscriptionEndDate || '-'
           }${agentNote}.`,
         );
       }
@@ -304,10 +312,18 @@ export function CustomersPage() {
     }
   };
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    void loadData();
+  // const handleSearchSubmit = (e: React.FormEvent) => {
+  //   e.preventDefault();
+  //   setDebouncedSearch(search.trim());
+  // };
+
+  const handleResetFilters = () => {
+    setSearch('');
+    setDebouncedSearch('');
+    setStatusFilter('');
   };
+
+  const hasActiveFilter = Boolean(search.trim() || statusFilter);
 
   const renderStatusBadge = (status: string) => {
     const normalized = status.toLowerCase();
@@ -354,6 +370,7 @@ export function CustomersPage() {
           </p>
         </div>
         <button
+          type="button"
           onClick={openCreateModal}
           className="btn-primary inline-flex items-center justify-center gap-1.5"
         >
@@ -371,25 +388,209 @@ export function CustomersPage() {
 
       {successMsg && (
         <div className="p-3.5 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 rounded-xl flex items-center gap-2.5 text-xs">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
 
-      {/* Search & Filter */}
+      {/* Search & Filter Instan */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <form onSubmit={handleSearchSubmit} className="flex-1 flex gap-2">
-          <input
-            type="text"
-            placeholder="Cari nama, ID pelanggan, atau username PPPoE..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="field flex-1"
-          />
-          <button type="submit" className="btn-primary px-5">
-            Cari
-          </button>
-        </form>
+        <FormModal
+          open={showModal}
+          title={
+            editingCustomer
+              ? `Edit Pelanggan (ID: ${editingCustomer.customerCode})`
+              : 'Pendaftaran Pelanggan & Akun PPPoE Baru'
+          }
+          maxWidthClass="max-w-lg"
+          onClose={() => {
+            setShowModal(false);
+            setEditingCustomer(null);
+          }}
+        >
+          <form onSubmit={handleSaveCustomer} className="space-y-4">
+            {/* Seluruh field form pelanggan tetap sama */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
+                  Nama Lengkap (Comment MikroTik) <span className="text-accent-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Contoh: Muhammad Ainul Yaqin"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className="field"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
+                  No. WhatsApp / HP <span className="text-accent-500">*</span>
+                </label>
+                <input
+                  type="tel"
+                  required
+                  placeholder="Contoh: 08123456789"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="field tabular-nums"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
+                Email (Opsional)
+              </label>
+              <input
+                type="email"
+                placeholder="Contoh: budi@email.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="field"
+              />
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-brand-50/70 dark:bg-brand-500/10 border border-brand-200/80 dark:border-brand-500/25 text-xs space-y-1">
+              <div className="font-semibold text-brand-700 dark:text-brand-300 flex items-center justify-between">
+                <span>Kredensial PPPoE & ID Pelanggan Otomatis</span>
+                <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-white/80 dark:bg-ink-800 text-brand-600 dark:text-brand-400">
+                  {editingCustomer ? editingCustomer.customerCode : '8 Digit Angka (Auto)'}
+                </span>
+              </div>
+              <p className="text-[11px] text-ink-600 dark:text-ink-300 leading-relaxed">
+                {editingCustomer
+                  ? `Username & Password PPPoE terkunci menggunakan ID ${editingCustomer.customerCode}.`
+                  : 'Sistem otomatis membuat ID Pelanggan 8 digit sebagai Username & Password PPPoE.'}
+                {fullName.trim() && (
+                  <>
+                    {' '}
+                    Comment MikroTik:{' '}
+                    <strong className="text-ink-800 dark:text-ink-100">
+                      {fullName.trim()}
+                      {selectedPlanName ? ` - ${selectedPlanName}` : ''}
+                    </strong>
+                  </>
+                )}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
+                  Pilih Paket Layanan <span className="text-accent-500">*</span>
+                </label>
+                <CustomSelect
+                  required
+                  value={planId}
+                  onChange={setPlanId}
+                  options={planOptions}
+                  placeholder="-- Pilih Paket Layanan --"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
+                  Router MikroTik BNG
+                </label>
+                <CustomSelect
+                  value={networkRouterId}
+                  onChange={setNetworkRouterId}
+                  options={routerOptions}
+                  placeholder="-- Pilih Router --"
+                />
+              </div>
+            </div>
+
+            {!editingCustomer && (
+              <div>
+                <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
+                  Mitra Agen / Sales{' '}
+                  <span className="text-ink-400 font-normal">
+                    (Opsional — Otomatis Fee Rp 5.000)
+                  </span>
+                </label>
+                <CustomSelect
+                  value={agentId}
+                  onChange={setAgentId}
+                  options={agentOptions}
+                />
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
+                  Masa Aktif s/d{' '}
+                  <span className="text-ink-400 font-normal">
+                    {editingCustomer ? '(Manual)' : '(Opsional)'}
+                  </span>
+                </label>
+                <input
+                  type="date"
+                  value={subscriptionEndDate}
+                  onChange={(e) => setSubscriptionEndDate(e.target.value)}
+                  className="field tabular-nums"
+                />
+                <p className="text-[11px] text-ink-400 dark:text-ink-500 mt-1">
+                  {subscriptionEndDate
+                    ? `Otomatis terisolir pada ${computeNextDayLabel(subscriptionEndDate) ?? '-'} (+1 hari)`
+                    : 'Kosongkan untuk otomatis +1 bulan dari hari ini'}
+                </p>
+              </div>
+
+              {editingCustomer && (
+                <div>
+                  <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
+                    Status Pelanggan
+                  </label>
+                  <CustomSelect
+                    value={customerStatus}
+                    onChange={setCustomerStatus}
+                    options={CUSTOMER_STATUS_EDIT_OPTIONS}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
+                Alamat Pemasangan
+              </label>
+              <textarea
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Contoh: Jl. Mawar RT 02 / RW 05 No. 12"
+                rows={2}
+                className="field resize-none"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-3 border-t border-ink-100 dark:border-ink-700">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowModal(false);
+                  setEditingCustomer(null);
+                }}
+                className="btn-ghost"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="btn-primary disabled:opacity-50"
+              >
+                {submitting
+                  ? 'Menyimpan...'
+                  : editingCustomer
+                    ? 'Simpan Perubahan'
+                    : 'Simpan & Buat di MikroTik'}
+              </button>
+            </div>
+          </form>
+        </FormModal>
 
         <CustomSelect
           value={statusFilter}
@@ -397,11 +598,21 @@ export function CustomersPage() {
           options={CUSTOMER_STATUS_FILTER_OPTIONS}
           className="sm:w-52"
         />
+
+        {hasActiveFilter && (
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className="btn-ghost px-3.5 shrink-0"
+          >
+            Reset
+          </button>
+        )}
       </div>
 
       {error && (
         <div className="p-3.5 rounded-xl bg-accent-50 dark:bg-accent-500/10 border border-accent-200/80 dark:border-accent-500/30 text-accent-700 dark:text-accent-300 text-xs flex items-center gap-2.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0"></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0" />
           <span>{error}</span>
         </div>
       )}
@@ -430,7 +641,9 @@ export function CustomersPage() {
               ) : customers.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-ink-400 dark:text-ink-500">
-                    Tidak ada pelanggan terdaftar.
+                    {hasActiveFilter
+                      ? 'Tidak ada pelanggan yang cocok dengan filter.'
+                      : 'Tidak ada pelanggan terdaftar.'}
                   </td>
                 </tr>
               ) : (
@@ -587,7 +800,7 @@ export function CustomersPage() {
                   <div className="p-4 rounded-xl bg-brand-50/60 dark:bg-brand-500/10 border border-brand-200/70 dark:border-brand-500/25 space-y-3">
                     <div>
                       <div className="text-xs font-semibold text-ink-800 dark:text-ink-100 flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-brand-500"></span>
+                        <span className="w-2 h-2 rounded-full bg-brand-500" />
                         Provisioning PPPoE MikroTik
                       </div>
                       <p className="text-[11px] text-ink-500 dark:text-ink-400 mt-1 leading-relaxed">
@@ -618,7 +831,7 @@ export function CustomersPage() {
                     <button
                       type="button"
                       disabled={syncingPppoe}
-                      onClick={handleSyncMikrotik}
+                      onClick={() => void handleSyncMikrotik()}
                       className="w-full btn-primary inline-flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                       <svg
@@ -756,7 +969,7 @@ export function CustomersPage() {
           <div className="w-full max-w-lg surface p-6 shadow-xl space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-ink-100 dark:border-ink-700 pb-3.5">
               <h3 className="text-sm font-semibold text-ink-800 dark:text-ink-100 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-brand-500"></span>
+                <span className="w-2 h-2 rounded-full bg-brand-500" />
                 {editingCustomer
                   ? `Edit Pelanggan (ID: ${editingCustomer.customerCode})`
                   : 'Pendaftaran Pelanggan & Akun PPPoE Baru'}
@@ -817,7 +1030,6 @@ export function CustomersPage() {
                 />
               </div>
 
-              {/* Info Otomatis ID Pelanggan -> Username & Password PPPoE */}
               <div className="p-3.5 rounded-xl bg-brand-50/70 dark:bg-brand-500/10 border border-brand-200/80 dark:border-brand-500/25 text-xs space-y-1">
                 <div className="font-semibold text-brand-700 dark:text-brand-300 flex items-center justify-between">
                   <span>Kredensial PPPoE & ID Pelanggan Otomatis</span>
@@ -828,7 +1040,7 @@ export function CustomersPage() {
                 <p className="text-[11px] text-ink-600 dark:text-ink-300 leading-relaxed">
                   {editingCustomer
                     ? `Username & Password PPPoE terkunci menggunakan ID ${editingCustomer.customerCode}.`
-                    : 'Sistem otomatis membuat ID Pelanggan 8 digit (mis. 11087623) sebagai Username & Password PPPoE.'}
+                    : 'Sistem otomatis membuat ID Pelanggan 8 digit sebagai Username & Password PPPoE.'}
                   {fullName.trim() && (
                     <>
                       {' '}
@@ -868,7 +1080,6 @@ export function CustomersPage() {
                 </div>
               </div>
 
-              {/* Pilihan Mitra Agen saat Pendaftaran Baru */}
               {!editingCustomer && (
                 <div>
                   <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
@@ -885,7 +1096,6 @@ export function CustomersPage() {
                 </div>
               )}
 
-              {/* Input Manual Masa Aktif */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
@@ -962,57 +1172,20 @@ export function CustomersPage() {
         </div>
       )}
 
-      {/* Modal Konfirmasi Hapus Pelanggan */}
-      {deletingCustomer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-900/40 backdrop-blur-xs">
-          <div className="w-full max-w-md surface p-6 shadow-xl space-y-4">
-            <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-full bg-accent-50 dark:bg-accent-500/10 text-accent-600 dark:text-accent-400 flex items-center justify-center shrink-0">
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={1.8}
-                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                  />
-                </svg>
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-ink-800 dark:text-ink-100">
-                  Hapus Pelanggan?
-                </h3>
-                <p className="text-xs text-ink-600 dark:text-ink-300 leading-relaxed">
-                  Anda yakin ingin menghapus{' '}
-                  <span className="font-semibold text-ink-800 dark:text-ink-100">
-                    {deletingCustomer.fullName}
-                  </span>{' '}
-                  (<span className="font-mono">{deletingCustomer.customerCode}</span>)? Tindakan ini
-                  akan menghapus data pelanggan dan mencabut akun PPPoE terkait.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2.5 pt-2 border-t border-ink-100 dark:border-ink-700">
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => setDeletingCustomer(null)}
-                className="btn-ghost"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={handleConfirmDelete}
-                className="px-4 py-2 rounded-xl text-xs font-medium bg-accent-600 hover:bg-accent-700 text-white transition disabled:opacity-50"
-              >
-                {deleting ? 'Menghapus...' : 'Ya, Hapus'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={Boolean(deletingCustomer)}
+        tone="danger"
+        title="Hapus Pelanggan?"
+        description={
+          deletingCustomer
+            ? `Anda yakin ingin menghapus '${deletingCustomer.fullName}' (${deletingCustomer.customerCode})? Tindakan ini akan menghapus data pelanggan dan mencabut akun PPPoE terkait.`
+            : ''
+        }
+        confirmLabel="Ya, Hapus"
+        busy={deleting}
+        onConfirm={() => void handleConfirmDelete()}
+        onCancel={() => setDeletingCustomer(null)}
+      />
     </div>
   );
 }

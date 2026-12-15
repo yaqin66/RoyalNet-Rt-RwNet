@@ -6,8 +6,10 @@ import {
   type OperationalExpenseItem,
   type ProfitLossReportData,
   type SystemMetricsResponse,
-} from '../api/client';
-import { useAuth } from '../auth/AuthContext';
+} from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
+import { CustomSelect } from '../../components/CustomSelect';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 
 const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   bandwidth: 'Bandwidth Upstream / IX / Transit',
@@ -17,6 +19,19 @@ const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   maintenance: 'Perawatan Jaringan & Perbaikan',
   other: 'Biaya Operasional Lainnya',
 };
+
+const EXPENSE_CATEGORY_OPTIONS = (Object.keys(CATEGORY_LABELS) as ExpenseCategory[]).map(
+  (cat) => ({
+    value: cat,
+    label: CATEGORY_LABELS[cat],
+  }),
+);
+
+const EXPENSE_PAYMENT_OPTIONS = [
+  { value: 'transfer', label: 'Transfer Bank' },
+  { value: 'cash', label: 'Tunai / Kas Kecil' },
+  { value: 'qris', label: 'QRIS / E-Wallet' },
+] as const;
 
 function formatRp(val: number): string {
   return `Rp ${Math.round(val).toLocaleString('id-ID')}`;
@@ -32,7 +47,6 @@ export function ProfitLossPage() {
   const [sysMetrics, setSysMetrics] = useState<SystemMetricsResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Form Tambah / Edit OPEX
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [expenseDate, setExpenseDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -43,7 +57,6 @@ export function ProfitLossPage() {
   const [paymentMethod, setPaymentMethod] = useState('transfer');
   const [notes, setNotes] = useState('');
 
-  // Modal Konfirmasi Hapus OPEX
   const [deleteTarget, setDeleteTarget] = useState<OperationalExpenseItem | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -76,9 +89,7 @@ export function ProfitLossPage() {
   const mergedSummary = useMemo(() => {
     if (!report) return null;
     const dashboardRev =
-      selectedMonth === currentYm
-        ? (sysMetrics?.financial?.monthlyRevenue ?? 0)
-        : 0;
+      selectedMonth === currentYm ? (sysMetrics?.financial?.monthlyRevenue ?? 0) : 0;
 
     const grossRevenue =
       report.summary.grossRevenue > 0 ? report.summary.grossRevenue : dashboardRev;
@@ -239,15 +250,11 @@ export function ProfitLossPage() {
 
   const maxTrendValue = useMemo(() => {
     if (mergedTrend.length === 0) return 1;
-    return Math.max(
-      1,
-      ...mergedTrend.map((t) => Math.max(t.revenue, t.opex)),
-    );
+    return Math.max(1, ...mergedTrend.map((t) => Math.max(t.revenue, t.opex)));
   }, [mergedTrend]);
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="page-title">Laporan Laba Rugi & Biaya Operasional (OPEX)</h2>
@@ -293,7 +300,6 @@ export function ProfitLossPage() {
         </div>
       )}
 
-      {/* KPI Laba Rugi & ARPU */}
       {mergedSummary && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="surface p-4">
@@ -354,7 +360,6 @@ export function ProfitLossPage() {
         </div>
       )}
 
-      {/* Form Catat / Edit Pengeluaran OPEX */}
       {showForm && (
         <form onSubmit={(e) => void handleSaveExpense(e)} className="surface p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-ink-100 dark:border-ink-700/80 pb-3">
@@ -377,17 +382,12 @@ export function ProfitLossPage() {
 
             <div>
               <label className="block text-xs font-medium mb-1">Kategori Biaya *</label>
-              <select
+              <CustomSelect
+                required
                 value={category}
-                onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
-                className="field"
-              >
-                {(Object.keys(CATEGORY_LABELS) as ExpenseCategory[]).map((cat) => (
-                  <option key={cat} value={cat}>
-                    {CATEGORY_LABELS[cat]}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setCategory(val as ExpenseCategory)}
+                options={EXPENSE_CATEGORY_OPTIONS}
+              />
             </div>
 
             <div>
@@ -406,15 +406,11 @@ export function ProfitLossPage() {
 
             <div>
               <label className="block text-xs font-medium mb-1">Metode Pembayaran</label>
-              <select
+              <CustomSelect
                 value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-                className="field"
-              >
-                <option value="transfer">Transfer Bank</option>
-                <option value="cash">Tunai / Kas Kecil</option>
-                <option value="qris">QRIS / E-Wallet</option>
-              </select>
+                onChange={setPaymentMethod}
+                options={EXPENSE_PAYMENT_OPTIONS}
+              />
             </div>
           </div>
 
@@ -472,11 +468,9 @@ export function ProfitLossPage() {
         </form>
       )}
 
-      {/* Grafik Tren 6 Bulan & Komposisi OPEX */}
       {report && mergedSummary && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="surface p-6 lg:col-span-2 flex flex-col justify-between space-y-5">
-            {/* Header Kartu & Legend */}
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -505,14 +499,12 @@ export function ProfitLossPage() {
               </div>
             </div>
 
-            {/* Area Grafik Modern */}
             {mergedTrend.length === 0 ? (
               <div className="h-56 flex items-center justify-center rounded-2xl border border-dashed border-ink-200 dark:border-ink-700 text-xs text-ink-400">
                 Belum ada data arus kas untuk ditampilkan.
               </div>
             ) : (
               <div className="relative pt-4 pb-1">
-                {/* Gridlines Horizontal + Label Sumbu Y */}
                 <div className="absolute inset-x-0 top-4 bottom-9 flex flex-col justify-between pointer-events-none">
                   {[1, 0.66, 0.33, 0].map((step) => {
                     const tickVal = maxTrendValue * step;
@@ -539,7 +531,6 @@ export function ProfitLossPage() {
                   })}
                 </div>
 
-                {/* Kolom Batang */}
                 <div
                   className="relative z-10 pl-16 pr-2 grid gap-4 items-end h-56"
                   style={{
@@ -563,9 +554,7 @@ export function ProfitLossPage() {
                         key={item.month}
                         className="flex flex-col items-center gap-2.5 h-full justify-end group"
                       >
-                        {/* Track Batang dengan Hover Highlight */}
                         <div className="w-full max-w-[84px] flex items-end justify-center gap-2 h-40 px-2 pt-2 rounded-xl group-hover:bg-ink-50/90 dark:group-hover:bg-ink-800/40 transition-colors relative">
-                          {/* Tooltip Glassmorphism */}
                           <div className="opacity-0 group-hover:opacity-100 translate-y-1 group-hover:translate-y-0 transition-all duration-200 pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 bg-ink-900/95 dark:bg-ink-800/95 backdrop-blur-md text-white border border-white/10 text-[11px] px-3 py-2 rounded-xl shadow-xl whitespace-nowrap z-30 space-y-0.5">
                             <div className="text-[10px] font-mono text-ink-300 border-b border-white/10 pb-1 mb-1">
                               Periode {item.month}
@@ -594,7 +583,6 @@ export function ProfitLossPage() {
                             </div>
                           </div>
 
-                          {/* Bar Pendapatan */}
                           <div className="flex flex-col items-center justify-end h-full flex-1">
                             <div
                               className={`w-full max-w-[18px] rounded-t-lg transition-all duration-500 ${
@@ -606,7 +594,6 @@ export function ProfitLossPage() {
                             />
                           </div>
 
-                          {/* Bar OPEX */}
                           <div className="flex flex-col items-center justify-end h-full flex-1">
                             <div
                               className={`w-full max-w-[18px] rounded-t-lg transition-all duration-500 ${
@@ -619,7 +606,6 @@ export function ProfitLossPage() {
                           </div>
                         </div>
 
-                        {/* Pill Label Bulan */}
                         <span
                           className={`text-[11px] font-mono px-2.5 py-0.5 rounded-full transition-colors ${
                             isSelected
@@ -636,7 +622,6 @@ export function ProfitLossPage() {
               </div>
             )}
 
-            {/* Strip Ringkasan Bawah */}
             {mergedTrend.length > 0 && (
               <div className="pt-3 border-t border-ink-100 dark:border-ink-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-500">
                 <span>
@@ -689,7 +674,6 @@ export function ProfitLossPage() {
         </div>
       )}
 
-      {/* Tabel Rincian Pengeluaran OPEX */}
       <div className="surface overflow-hidden">
         <div className="p-4 border-b border-ink-100 dark:border-ink-700/80 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-ink-800 dark:text-ink-100">
@@ -771,65 +755,20 @@ export function ProfitLossPage() {
         </div>
       </div>
 
-      {/* Modal Konfirmasi Hapus Modern */}
-      {deleteTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-950/55 backdrop-blur-xs"
-          onClick={() => !deleting && setDeleteTarget(null)}
-        >
-          <div
-            className="w-full max-w-md surface p-6 shadow-2xl border border-ink-200/80 dark:border-ink-700/80 space-y-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-semibold text-ink-900 dark:text-ink-100">
-                  Hapus Catatan Pengeluaran OPEX?
-                </h3>
-                <p className="text-xs text-ink-500 mt-1">
-                  Pengeluaran ini akan dihapus dan perhitungan Laba Bersih bulan {selectedMonth} akan dihitung ulang otomatis.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => setDeleteTarget(null)}
-                className="text-ink-400 hover:text-ink-700"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="surface-muted p-3.5 rounded-xl border border-ink-200/70 dark:border-ink-700/70 space-y-1">
-              <div className="font-semibold text-xs text-ink-800 dark:text-ink-100">
-                {deleteTarget.title}
-              </div>
-              <div className="text-[11px] text-ink-500">
-                {deleteTarget.expense_date} • {formatRp(deleteTarget.amount)}
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-ink-100 dark:border-ink-700/80">
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => setDeleteTarget(null)}
-                className="btn-ghost text-xs"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => void executeDeleteExpense()}
-                className="btn-danger text-xs"
-              >
-                {deleting ? 'Menghapus...' : 'Ya, Hapus Pengeluaran'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        tone="danger"
+        title="Hapus Catatan Pengeluaran OPEX?"
+        description={
+          deleteTarget
+            ? `Pengeluaran '${deleteTarget.title}' (${deleteTarget.expense_date} • ${formatRp(deleteTarget.amount)}) akan dihapus dan Laba Bersih bulan ${selectedMonth} akan dihitung ulang otomatis.`
+            : ''
+        }
+        confirmLabel="Ya, Hapus Pengeluaran"
+        busy={deleting}
+        onConfirm={() => void executeDeleteExpense()}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

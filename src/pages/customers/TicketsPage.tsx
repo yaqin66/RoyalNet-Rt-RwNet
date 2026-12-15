@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   customersApi,
   gisApi,
@@ -6,8 +6,16 @@ import {
   type CustomerSummary,
   type RegistrationLeadSummary,
   type TroubleTicketItem,
-} from '../api/client';
-import { useAuth } from '../auth/AuthContext';
+} from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
+import { CustomSelect } from '../../components/CustomSelect';
+
+const TICKET_PRIORITY_OPTIONS = [
+  { value: 'low', label: 'Low', subLabel: 'Gangguan ringan / permintaan jadwal' },
+  { value: 'medium', label: 'Medium', subLabel: 'Koneksi lambat / intermittent' },
+  { value: 'high', label: 'High', subLabel: 'Koneksi terputus (LOS / Offline)' },
+  { value: 'critical', label: 'Critical', subLabel: 'Gangguan massal ODP / Backbone' },
+] as const;
 
 export function TicketsPage() {
   const { can } = useAuth();
@@ -47,6 +55,22 @@ export function TicketsPage() {
   useEffect(() => {
     void loadData();
   }, []);
+
+  const customerOptions = useMemo(
+    () => [
+      {
+        value: '',
+        label: '-- Umum / Gangguan Jalur --',
+        subLabel: 'Tanpa pelanggan spesifik',
+      },
+      ...customers.map((c) => ({
+        value: c.id,
+        label: `${c.fullName} (${c.customerCode})`,
+        subLabel: c.pppoeUsername ? `PPPoE: ${c.pppoeUsername}` : c.phone,
+      })),
+    ],
+    [customers],
+  );
 
   const handleCreateTicket = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,7 +116,6 @@ export function TicketsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="page-title">Trouble Tickets & Self-Registration Leads</h2>
@@ -102,14 +125,12 @@ export function TicketsPage() {
         </div>
 
         <div className="flex items-center gap-2.5">
-          <button
-            onClick={() => void loadData()}
-            className="btn-ghost px-3.5 py-2"
-          >
+          <button type="button" onClick={() => void loadData()} className="btn-ghost px-3.5 py-2">
             Muat Ulang
           </button>
           {can('ticket:write') && activeTab === 'tickets' && (
             <button
+              type="button"
               onClick={() => setShowCreateModal((v) => !v)}
               className="btn-primary inline-flex items-center gap-1.5"
             >
@@ -122,25 +143,23 @@ export function TicketsPage() {
         </div>
       </div>
 
-      {/* Alert Info */}
       {infoMsg && (
         <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
           <span>{infoMsg}</span>
         </div>
       )}
 
-      {/* Alert Error */}
       {error && (
         <div className="p-3.5 rounded-xl bg-accent-50 dark:bg-accent-500/10 border border-accent-200/80 dark:border-accent-500/30 text-accent-700 dark:text-accent-300 text-xs flex items-center gap-2.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0"></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      {/* Navigation Tabs */}
       <div className="flex border-b border-ink-200 dark:border-ink-700 gap-6 text-xs font-medium">
         <button
+          type="button"
           onClick={() => setActiveTab('tickets')}
           className={`pb-3 transition flex items-center gap-2 ${activeTab === 'tickets' ? 'tab-active' : 'tab-idle'}`}
         >
@@ -148,6 +167,7 @@ export function TicketsPage() {
           <span className="counter-pill">{tickets.length}</span>
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('leads')}
           className={`pb-3 transition flex items-center gap-2 ${activeTab === 'leads' ? 'tab-active' : 'tab-idle'}`}
         >
@@ -156,15 +176,11 @@ export function TicketsPage() {
         </button>
       </div>
 
-      {/* Form Buat Tiket */}
       {showCreateModal && (
-        <form
-          onSubmit={handleCreateTicket}
-          className="surface p-5 space-y-4"
-        >
+        <form onSubmit={handleCreateTicket} className="surface p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-ink-100 dark:border-ink-700/80 pb-3">
             <div className="text-sm font-semibold text-ink-800 dark:text-ink-100 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-brand-500"></span>
+              <span className="w-2 h-2 rounded-full bg-brand-500" />
               <span>Buat Trouble Ticket Baru</span>
             </div>
             <button
@@ -181,34 +197,23 @@ export function TicketsPage() {
               <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
                 Pelanggan Terkait <span className="text-ink-400 font-normal">(Opsional)</span>
               </label>
-              <select
+              <CustomSelect
                 value={ticketCustomerId}
-                onChange={(e) => setTicketCustomerId(e.target.value)}
-                className="field"
-              >
-                <option value="">-- Umum / Gangguan Jalur (Tanpa Pelanggan Spesifik) --</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.fullName} ({c.customerCode}{c.pppoeUsername ? ` • ${c.pppoeUsername}` : ''})
-                  </option>
-                ))}
-              </select>
+                onChange={setTicketCustomerId}
+                options={customerOptions}
+              />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
                 Prioritas <span className="text-accent-500">*</span>
               </label>
-              <select
+              <CustomSelect
+                required
                 value={ticketPriority}
-                onChange={(e) => setTicketPriority(e.target.value)}
-                className="field"
-              >
-                <option value="low">Low — Gangguan ringan / permintaan jadwal</option>
-                <option value="medium">Medium — Koneksi lambat / intermittent</option>
-                <option value="high">High — Koneksi terputus (LOS / Offline)</option>
-                <option value="critical">Critical — Gangguan massal ODP / Backbone</option>
-              </select>
+                onChange={setTicketPriority}
+                options={TICKET_PRIORITY_OPTIONS}
+              />
             </div>
           </div>
 
@@ -258,14 +263,11 @@ export function TicketsPage() {
         </form>
       )}
 
-      {/* Form Resolve Tiket */}
       {resolveTicketId && (
-        <form
-          onSubmit={handleResolveTicket}
-          className="surface p-5 space-y-4"
-        >
+        <form onSubmit={handleResolveTicket} className="surface p-5 space-y-4">
           <div className="text-sm font-semibold text-ink-800 dark:text-ink-100">
-            Selesaikan Tiket <span className="font-mono text-brand-600 dark:text-brand-400">#{resolveTicketId}</span>
+            Selesaikan Tiket{' '}
+            <span className="font-mono text-brand-600 dark:text-brand-400">#{resolveTicketId}</span>
           </div>
           <div>
             <label className="block text-xs font-medium text-ink-600 dark:text-ink-300 mb-1.5">
@@ -298,7 +300,6 @@ export function TicketsPage() {
         </form>
       )}
 
-      {/* Table Content */}
       {activeTab === 'tickets' ? (
         <div className="surface overflow-hidden">
           <div className="overflow-x-auto">
@@ -330,8 +331,7 @@ export function TicketsPage() {
                         <div className="font-medium text-ink-800 dark:text-ink-100">{t.judul}</div>
                         {t.customerName && (
                           <div className="text-[11px] text-ink-400 dark:text-ink-500 mt-0.5">
-                            {t.customerName}{' '}
-                            <span className="font-mono">({t.customerCode})</span>
+                            {t.customerName} <span className="font-mono">({t.customerCode})</span>
                           </div>
                         )}
                       </td>
@@ -372,6 +372,7 @@ export function TicketsPage() {
                       <td className="py-3.5 px-4 text-right">
                         {t.status !== 'resolved' && t.status !== 'closed' && can('ticket:write') && (
                           <button
+                            type="button"
                             onClick={() => setResolveTicketId(t.id)}
                             className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 border border-emerald-200/80 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-medium transition"
                           >

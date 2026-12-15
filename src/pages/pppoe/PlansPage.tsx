@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { plansApi, type ServicePlan } from '../api/client';
-import { useAuth } from '../auth/AuthContext';
+﻿import { useEffect, useState } from 'react';
+import { plansApi, type ServicePlan } from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 
 function formatSpeedMbps(kbps: number): string {
   const mbps = kbps / 1000;
@@ -17,6 +18,8 @@ export function PlansPage() {
   const [showModal, setShowModal] = useState(false);
   const [editingPlan, setEditingPlan] = useState<ServicePlan | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ServicePlan | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [kode, setKode] = useState('');
   const [nama, setNama] = useState('');
@@ -73,7 +76,7 @@ export function PlansPage() {
       const payload = {
         nama,
         speedDownKbps: speedMbps * 1000,
-        speedUpKbps: speedMbps * 1000, // Otomatis disamakan 1:1
+        speedUpKbps: speedMbps * 1000,
         mikrotikProfileName,
         monthlyPriceIdr,
       };
@@ -85,7 +88,7 @@ export function PlansPage() {
         await plansApi.create({
           kode,
           serviceType,
-          ...payload
+          ...payload,
         });
         setSuccessMsg(`Paket baru '${nama}' berhasil ditambahkan ke katalog!`);
       }
@@ -100,36 +103,36 @@ export function PlansPage() {
     }
   };
 
-  const handleDelete = async (plan: ServicePlan) => {
-    if (!window.confirm(`Yakin ingin menghapus paket '${plan.nama}' (${plan.kode})? Paket yang sedang digunakan pelanggan aktif tidak bisa dihapus.`)) {
-      return;
-    }
+  const executeDelete = async () => {
+    if (!deleteTarget) return;
     try {
-      setLoading(true);
+      setDeleting(true);
       setError(null);
-      await plansApi.delete(plan.id);
-      setSuccessMsg(`Paket '${plan.nama}' berhasil dihapus.`);
+      await plansApi.delete(deleteTarget.id);
+      setSuccessMsg(`Paket '${deleteTarget.nama}' berhasil dihapus.`);
       setTimeout(() => setSuccessMsg(null), 4000);
+      setDeleteTarget(null);
       await loadPlans();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      setDeleteTarget(null);
     } finally {
-      setLoading(false);
+      setDeleting(false);
     }
   };
 
   const handleToggleActive = async (plan: ServicePlan) => {
     try {
+      setError(null);
       await plansApi.toggleActive(plan.id, !plan.isActive);
       await loadPlans();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Gagal mengubah status');
+      setError(err instanceof Error ? err.message : 'Gagal mengubah status paket');
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="page-title">Katalog Profil Bandwidth & Paket Layanan</h2>
@@ -139,6 +142,7 @@ export function PlansPage() {
         </div>
         {can('customer:write') && (
           <button
+            type="button"
             onClick={openAddModal}
             className="btn-primary inline-flex items-center gap-1.5 self-start"
           >
@@ -150,23 +154,20 @@ export function PlansPage() {
         )}
       </div>
 
-      {/* Alert Success */}
       {successMsg && (
         <div className="p-3.5 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/80 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 rounded-xl flex items-center gap-2.5 text-xs">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
 
-      {/* Alert Error */}
       {error && (
         <div className="p-3.5 rounded-xl bg-accent-50 dark:bg-accent-500/10 border border-accent-200/80 dark:border-accent-500/30 text-accent-700 dark:text-accent-300 text-xs flex items-center gap-2.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0"></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      {/* Grid Kartu Paket */}
       {loading ? (
         <div className="p-12 text-center text-xs text-ink-400 dark:text-ink-500">
           Memuat data paket...
@@ -188,9 +189,7 @@ export function PlansPage() {
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="badge-brand">
-                    {p.kode}
-                  </span>
+                  <span className="badge-brand">{p.kode}</span>
                   <span className={p.isActive ? 'badge-success' : 'badge-neutral'}>
                     {p.isActive ? 'Aktif' : 'Non-Aktif'}
                   </span>
@@ -235,6 +234,7 @@ export function PlansPage() {
                 {can('customer:write') && (
                   <div className="flex items-center gap-1.5">
                     <button
+                      type="button"
                       onClick={() => openEditModal(p)}
                       className="btn-ghost px-2.5 py-1.5 text-[11px]"
                       title="Edit paket"
@@ -242,7 +242,8 @@ export function PlansPage() {
                       Edit
                     </button>
                     <button
-                      onClick={() => handleToggleActive(p)}
+                      type="button"
+                      onClick={() => void handleToggleActive(p)}
                       className={`px-2.5 py-1.5 rounded-xl text-[11px] font-medium transition border ${
                         p.isActive
                           ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-100/80 border-amber-200/80 dark:border-amber-500/30'
@@ -253,7 +254,8 @@ export function PlansPage() {
                       {p.isActive ? 'Nonaktif' : 'Aktif'}
                     </button>
                     <button
-                      onClick={() => void handleDelete(p)}
+                      type="button"
+                      onClick={() => setDeleteTarget(p)}
                       className="btn-danger py-1.5 text-[11px]"
                       title="Hapus paket"
                     >
@@ -267,13 +269,12 @@ export function PlansPage() {
         </div>
       )}
 
-      {/* Modal Tambah / Edit Paket */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-900/40 backdrop-blur-xs">
           <div className="w-full max-w-md surface p-6 shadow-xl space-y-5">
             <div className="flex items-center justify-between border-b border-ink-100 dark:border-ink-700 pb-3.5">
               <h3 className="text-sm font-semibold text-ink-800 dark:text-ink-100 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-brand-500"></span>
+                <span className="w-2 h-2 rounded-full bg-brand-500" />
                 <span>{editingPlan ? `Edit Profil: ${editingPlan.nama}` : 'Tambah Profil Bandwidth Baru'}</span>
               </h3>
               <button
@@ -376,13 +377,28 @@ export function PlansPage() {
                   disabled={submitting}
                   className="btn-primary disabled:opacity-50"
                 >
-                  {submitting ? 'Menyimpan...' : (editingPlan ? 'Simpan Perubahan' : 'Tambah Paket')}
+                  {submitting ? 'Menyimpan...' : editingPlan ? 'Simpan Perubahan' : 'Tambah Paket'}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        tone="danger"
+        title="Hapus Paket Layanan?"
+        description={
+          deleteTarget
+            ? `Paket '${deleteTarget.nama}' (${deleteTarget.kode}) akan dihapus permanen. Paket yang masih dipakai pelanggan aktif tidak dapat dihapus.`
+            : ''
+        }
+        confirmLabel="Ya, Hapus Paket"
+        busy={deleting}
+        onConfirm={() => void executeDelete()}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

@@ -1,37 +1,34 @@
 import { useEffect, useState } from 'react';
 import { Navbar } from './Navbar';
 import { Sidebar } from './Sidebar';
-import { DashboardHome } from '../pages/DashboardHome';
-import { PlansPage } from '../pages/PlansPage';
-import { CustomersPage } from '../pages/CustomersPage';
-import { InvoicesPage } from '../pages/InvoicesPage';
-import { PaymentsPage } from '../pages/PaymentsPage';
-import { NetworkPage } from '../pages/NetworkPage';
-import { NetworkMonitorPage } from '../pages/NetworkMonitorPage';
-import { PppoePage } from '../pages/PppoePage';
-import { SuspensionsPage } from '../pages/SuspensionsPage';
-import { SpeedBoostPage } from '../pages/SpeedBoostPage';
-import { OltPage } from '../pages/OltPage';
-import { TicketsPage } from '../pages/TicketsPage';
-import { InventoryPage } from '../pages/InventoryPage';
-import { AgentsPage } from '../pages/AgentsPage';
-import { TopologyMapPage } from '../pages/TopologyGisPage.tsx';
-import { WhatsAppGatewayPage } from '../pages/WhatsAppGatewayPage';
-import { ProfitLossPage } from '../pages/ProfitLossPage';
+import { DashboardHome } from '../pages/dashboard/DashboardHome';
+import { MikroTikMonitorPage } from '../pages/monitoring/MikroTikMonitorPage';
+import { OltMonitorPage } from '../pages/monitoring/OltMonitorPage';
+import { ServerMonitorPage } from '../pages/monitoring/ServerMonitorPage';
+import { PlansPage } from '../pages/pppoe/PlansPage';
+import { PppoePage } from '../pages/pppoe/PppoePage';
+import { PppoeControlPage } from '../pages/pppoe/PppoeControlPage';
+import { CustomersPage } from '../pages/customers/CustomersPage';
+import { TicketsPage } from '../pages/customers/TicketsPage';
+import { BillingHubPage } from '../pages/billing/BillingHubPage';
+import { AgentsPage } from '../pages/billing/AgentsPage';
+import { WhatsAppGatewayPage } from '../pages/billing/WhatsAppGatewayPage';
+import { ProfitLossPage } from '../pages/billing/ProfitLossPage';
+import { NetworkPage } from '../pages/infrastructure/NetworkPage';
+import { TopologyMapPage } from '../pages/infrastructure/TopologyGisPage';
+import { InventoryPage } from '../pages/infrastructure/InventoryPage';
 
 const MENU_TO_PATH: Record<string, string> = {
   dashboard: '/dashboard',
+  'monitoring-mikrotik': '/monitoring/mikrotik',
+  'monitoring-olt': '/monitoring/olt',
+  'monitoring-server': '/monitoring/server',
   customers: '/datapelangganftth',
   plans: '/profilbandwidth',
-  invoices: '/daftartagihan',
-  payments: '/riwayatpembayaran',
+  'billing-ops': '/daftartagihan',
   network: '/mikrotik',
-  'network-monitor': '/telemetri',
   pppoe: '/sesiaktif',
-  'pppoe-traffic': '/trafficmonitor',
-  'pppoe-suspensions': '/isolir',
-  'pppoe-boost': '/speedboost',
-  olt: '/oltmonitoring',
+  'pppoe-control': '/isolir',
   tickets: '/pendaftarandantiket',
   inventory: '/inventaris',
   agents: '/komisiagen',
@@ -40,14 +37,21 @@ const MENU_TO_PATH: Record<string, string> = {
   'profit-loss': '/labarugi',
 };
 
-const PATH_TO_MENU: Record<string, string> = Object.fromEntries(
-  Object.entries(MENU_TO_PATH).map(([key, path]) => [path, key]),
-);
+const PATH_TO_MENU: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(MENU_TO_PATH).map(([key, path]) => [path, key])),
+  '/telemetri': 'monitoring-mikrotik',
+  '/network-monitor': 'monitoring-mikrotik',
+  '/oltmonitoring': 'monitoring-olt',
+  '/daftartagihan': 'billing-ops',
+  '/riwayatpembayaran': 'billing-ops',
+  '/trafficmonitor': 'pppoe',
+  '/speedboost': 'pppoe-control',
+};
 
 function resolveMenuFromLocation(): string {
   if (typeof window === 'undefined') return 'dashboard';
   const cleanPath = window.location.pathname.toLowerCase().replace(/\/+$/, '');
-  if (!cleanPath || cleanPath === '') return 'dashboard';
+  if (!cleanPath || cleanPath === '' || cleanPath === '/login') return 'dashboard';
   if (PATH_TO_MENU[cleanPath]) return PATH_TO_MENU[cleanPath];
   const slug = cleanPath.replace(/^\//, '');
   return slug || 'dashboard';
@@ -58,18 +62,39 @@ export function DashboardLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navigateMenu = (menuKey: string) => {
-    setActiveMenu(menuKey);
-    const nextPath = MENU_TO_PATH[menuKey] ?? `/${menuKey.toLowerCase().replace(/[^a-z0-9-]/g, '')}`;
+    const normalizedKey =
+      menuKey === 'login'
+        ? 'dashboard'
+        : menuKey === 'network-monitor'
+          ? 'monitoring-mikrotik'
+          : menuKey === 'invoices' || menuKey === 'payments'
+            ? 'billing-ops'
+            : menuKey === 'pppoe-traffic'
+              ? 'pppoe'
+              : menuKey === 'pppoe-suspensions' || menuKey === 'pppoe-boost'
+                ? 'pppoe-control'
+                : menuKey === 'olt'
+                  ? 'monitoring-olt'
+                  : menuKey;
+
+    setActiveMenu(normalizedKey);
+    const nextPath =
+      MENU_TO_PATH[normalizedKey] ?? `/${normalizedKey.toLowerCase().replace(/[^a-z0-9-/]/g, '')}`;
     if (typeof window !== 'undefined' && window.location.pathname !== nextPath) {
-      window.history.pushState({ menuKey }, '', nextPath);
+      window.history.pushState({ menuKey: normalizedKey }, '', nextPath);
     }
   };
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const currentPath = window.location.pathname.replace(/\/+$/, '');
-    if (currentPath === '' || currentPath === '/') {
+    const currentPath = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+    if (
+      currentPath === '' ||
+      currentPath === '/' ||
+      currentPath === '/login' ||
+      currentPath === '/telemetri'
+    ) {
       const targetPath = MENU_TO_PATH[activeMenu] ?? '/dashboard';
       window.history.replaceState({ menuKey: activeMenu }, '', targetPath);
     }
@@ -86,28 +111,24 @@ export function DashboardLayout() {
     switch (activeMenu) {
       case 'dashboard':
         return <DashboardHome onNavigate={navigateMenu} />;
+      case 'monitoring-mikrotik':
+        return <MikroTikMonitorPage />;
+      case 'monitoring-olt':
+        return <OltMonitorPage />;
+      case 'monitoring-server':
+        return <ServerMonitorPage />;
       case 'customers':
         return <CustomersPage />;
       case 'plans':
         return <PlansPage />;
-      case 'invoices':
-        return <InvoicesPage />;
-      case 'payments':
-        return <PaymentsPage />;
+      case 'billing-ops':
+        return <BillingHubPage initialTab="invoices" />;
       case 'network':
         return <NetworkPage />;
-      case 'network-monitor':
-        return <NetworkMonitorPage />;
       case 'pppoe':
         return <PppoePage initialTab="active" />;
-      case 'pppoe-traffic':
-        return <PppoePage initialTab="traffic" />;
-      case 'pppoe-suspensions':
-        return <SuspensionsPage />;
-      case 'pppoe-boost':
-        return <SpeedBoostPage />;
-      case 'olt':
-        return <OltPage />;
+      case 'pppoe-control':
+        return <PppoeControlPage initialTab="suspensions" />;
       case 'tickets':
         return <TicketsPage />;
       case 'inventory':
@@ -137,7 +158,7 @@ export function DashboardLayout() {
               Modul {activeMenu.replace(/-/g, ' ')}
             </h3>
             <p className="text-xs text-ink-500 dark:text-ink-400 max-w-md mx-auto leading-relaxed">
-              Modul ini dijadwalkan pada roadmap implementasi berikutnya (Fase 5+).
+              Halaman belum tersedia atau sedang dalam pengembangan.
             </p>
             <div className="pt-1">
               <button

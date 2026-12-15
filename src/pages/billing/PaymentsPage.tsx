@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { paymentsApi, type PaymentSummary } from '../api/client';
-import { CustomSelect } from '../components/CustomSelect';
-import { downloadExcelSpreadsheet } from '../utils/exportExcel';
+import { useCallback, useEffect, useState } from 'react';
+import { paymentsApi, type PaymentSummary } from '../../api/client';
+import { CustomSelect } from '../../components/CustomSelect';
+import { downloadExcelSpreadsheet } from '../../utils/exportExcel';
 
 const PROVIDER_OPTIONS = [
   { value: '', label: 'Semua Provider' },
@@ -20,14 +20,22 @@ export function PaymentsPage() {
   const [error, setError] = useState<string | null>(null);
   const [providerFilter, setProviderFilter] = useState('');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
 
-  const loadPayments = async () => {
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const loadPayments = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
       const res = await paymentsApi.list({
         provider: providerFilter || undefined,
-        search: search || undefined,
+        search: debouncedSearch || undefined,
         limit: 20,
       });
       setPayments(res.data);
@@ -37,21 +45,28 @@ export function PaymentsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [providerFilter, debouncedSearch]);
 
   useEffect(() => {
     void loadPayments();
-  }, [providerFilter]);
+  }, [loadPayments]);
+
+  const handleResetFilters = () => {
+    setSearch('');
+    setDebouncedSearch('');
+    setProviderFilter('');
+  };
+
+  const hasActiveFilter = Boolean(search.trim() || providerFilter);
 
   const handleExportExcel = async () => {
     try {
       setExporting(true);
       setError(null);
 
-      // Ambil hingga 500 transaksi sesuai filter aktif saat ini
       const res = await paymentsApi.list({
         provider: providerFilter || undefined,
-        search: search.trim() || undefined,
+        search: debouncedSearch || undefined,
         limit: 500,
       });
 
@@ -78,7 +93,7 @@ export function PaymentsPage() {
 
       const filterNote = [
         providerFilter ? `Provider: ${providerFilter}` : 'Semua Provider',
-        search.trim() ? `Pencarian: "${search.trim()}"` : null,
+        debouncedSearch ? `Pencarian: "${debouncedSearch}"` : null,
       ]
         .filter(Boolean)
         .join(' | ');
@@ -146,7 +161,6 @@ export function PaymentsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="page-title">Pembayaran & Mutasi Webhook</h2>
@@ -175,28 +189,42 @@ export function PaymentsPage() {
         </button>
       </div>
 
-      {/* Alert Error */}
       {error && (
-        <div className="p-3.5 rounded-xl bg-accent-50 dark:bg-accent-500/10 border border-accent-200/80 dark:border-accent-500/30 text-xs text-accent-700 dark:text-accent-300 flex items-center gap-2.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0"></span>
+        <div className="p-3.5 rounded-xl bg-accent-50 dark:bg-accent-500/10 border border-accent-200/80 dark:border-accent-500/30 text-accent-700 dark:text-accent-300 text-xs flex items-center gap-2.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-accent-500 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      {/* Search & Filter */}
+      {/* Search & Filter Instan */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="flex-1 flex gap-2">
           <input
             type="text"
-            placeholder="Cari referensi, nomor invoice, atau nama pelanggan..."
+            placeholder="Ketik referensi, nomor invoice, atau nama pelanggan..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && void loadPayments()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                setDebouncedSearch(search.trim());
+              }
+            }}
             className="field flex-1"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Hapus kata kunci pencarian"
+              className="btn-ghost px-3"
+            >
+              ✕
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => void loadPayments()}
+            onClick={() => setDebouncedSearch(search.trim())}
             className="btn-primary px-5"
           >
             Cari
@@ -209,6 +237,16 @@ export function PaymentsPage() {
           options={PROVIDER_OPTIONS}
           className="sm:w-56"
         />
+
+        {hasActiveFilter && (
+          <button
+            type="button"
+            onClick={handleResetFilters}
+            className="btn-ghost px-3.5 shrink-0"
+          >
+            Reset
+          </button>
+        )}
       </div>
 
       {/* Table */}
@@ -235,7 +273,9 @@ export function PaymentsPage() {
               ) : payments.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-ink-400 dark:text-ink-500">
-                    Belum ada transaksi pembayaran yang tercatat.
+                    {hasActiveFilter
+                      ? 'Tidak ada transaksi pembayaran yang cocok dengan filter.'
+                      : 'Belum ada transaksi pembayaran yang tercatat.'}
                   </td>
                 </tr>
               ) : (

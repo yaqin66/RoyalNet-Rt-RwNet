@@ -3,7 +3,7 @@ import {
   agentPortalApi,
   getAgentAccessToken,
   type AgentPortalOverview,
-} from '../api/client';
+} from '../../api/client';
 
 type AgentTab = 'commissions' | 'customers' | 'withdrawals';
 

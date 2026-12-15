@@ -1,179 +1,29 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { inventoryStockApi, type InventoryStockItem } from '../api/client';
-import { useAuth } from '../auth/AuthContext';
-
-export interface SelectOption {
-  readonly value: string;
-  readonly label: string;
-  readonly description?: string;
-}
-
-interface ModernSelectProps {
-  value: string;
-  onChange: (nextValue: string) => void;
-  options: readonly SelectOption[];
-  placeholder?: string;
-  className?: string;
-  buttonClassName?: string;
-  ariaLabel?: string;
-}
-
-function ModernSelect({
-  value,
-  onChange,
-  options,
-  placeholder = 'Pilih opsi...',
-  className = '',
-  buttonClassName = '',
-  ariaLabel,
-}: ModernSelectProps) {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  const selectedOption = useMemo(
-    () => options.find((opt) => opt.value === value) ?? null,
-    [options, value],
-  );
-
-  useEffect(() => {
-    if (!open) return;
-
-    const handleOutsideClick = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleOutsideClick);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [open]);
-
-  return (
-    <div ref={containerRef} className={`relative ${className}`}>
-      <button
-        type="button"
-        aria-label={ariaLabel}
-        aria-expanded={open}
-        onClick={() => setOpen((prev) => !prev)}
-        className={`field w-full flex items-center justify-between gap-2 text-left transition-all duration-150 cursor-pointer select-none ${
-          open
-            ? 'ring-2 ring-brand-500/25 border-brand-500 dark:border-brand-400'
-            : 'hover:border-ink-300 dark:hover:border-ink-600'
-        } ${buttonClassName}`}
-      >
-        <span
-          className={`truncate ${
-            selectedOption
-              ? 'text-ink-800 dark:text-ink-100 font-medium'
-              : 'text-ink-400 dark:text-ink-500'
-          }`}
-        >
-          {selectedOption ? selectedOption.label : placeholder}
-        </span>
-
-        <svg
-          className={`w-4 h-4 shrink-0 text-ink-400 transition-transform duration-200 ${
-            open ? 'rotate-180 text-brand-600 dark:text-brand-400' : ''
-          }`}
-          viewBox="0 0 20 20"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path
-            fillRule="evenodd"
-            d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
-            clipRule="evenodd"
-          />
-        </svg>
-      </button>
-
-      {open && (
-        <div
-          role="listbox"
-          className="absolute left-0 right-0 z-40 mt-1.5 rounded-xl bg-white dark:bg-ink-800 border border-ink-200/90 dark:border-ink-700 shadow-xl ring-1 ring-black/5 py-1.5 max-h-64 overflow-y-auto"
-        >
-          {options.map((opt) => {
-            const isSelected = opt.value === value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                onClick={() => {
-                  onChange(opt.value);
-                  setOpen(false);
-                }}
-                className={`w-full px-3 py-2 text-left flex items-start justify-between gap-2.5 transition-colors cursor-pointer ${
-                  isSelected
-                    ? 'bg-brand-50/90 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300'
-                    : 'text-ink-700 dark:text-ink-200 hover:bg-ink-50 dark:hover:bg-ink-700/60'
-                }`}
-              >
-                <div className="min-w-0">
-                  <div className={`text-xs truncate ${isSelected ? 'font-semibold' : 'font-medium'}`}>
-                    {opt.label}
-                  </div>
-                  {opt.description && (
-                    <div className="text-[11px] text-ink-400 dark:text-ink-400 truncate mt-0.5">
-                      {opt.description}
-                    </div>
-                  )}
-                </div>
-
-                {isSelected && (
-                  <svg
-                    className="w-4 h-4 shrink-0 text-brand-600 dark:text-brand-400 mt-0.5"
-                    viewBox="0 0 20 20"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
+import { useEffect, useMemo, useState } from 'react';
+import { inventoryStockApi, type InventoryStockItem } from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
+import { CustomSelect, type SelectOption } from '../../components/CustomSelect';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 
 const CATEGORY_OPTIONS: readonly SelectOption[] = [
   {
     value: 'device',
     label: 'Perangkat Aktif',
-    description: 'ONT / Router / OLT / SFP',
+    subLabel: 'ONT / Router / OLT / SFP',
   },
   {
     value: 'cable',
     label: 'Kabel Fiber Optic',
-    description: 'Dropcore / ADSS',
+    subLabel: 'Dropcore / ADSS',
   },
   {
     value: 'passive',
     label: 'Material Pasif',
-    description: 'ODP / ODC / Splitter / Closure',
+    subLabel: 'ODP / ODC / Splitter / Closure',
   },
   {
     value: 'consumable',
     label: 'Consumable',
-    description: 'Fast Connector / Patchcord / Pigtail',
+    subLabel: 'Fast Connector / Patchcord / Pigtail',
   },
 ];
 
@@ -267,7 +117,6 @@ export function InventoryPage() {
     void loadData();
   }, [statusFilter, categoryFilter]);
 
-  // Kalkulasi realtime Harga Total di Form
   const liveTotalPrice = useMemo(() => {
     const q = Number(qty) || 0;
     const p = Number(unitPrice) || 0;
@@ -374,7 +223,6 @@ export function InventoryPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="page-title">Inventaris Perangkat & Stok Consumable</h2>
@@ -409,7 +257,6 @@ export function InventoryPage() {
         </div>
       )}
 
-      {/* Ringkasan KPI Stok & Valuasi */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="surface p-4">
           <div className="text-xs font-medium text-ink-500 dark:text-ink-400">
@@ -441,7 +288,6 @@ export function InventoryPage() {
         </div>
       </div>
 
-      {/* Form Tambah / Edit Perangkat */}
       {showForm && (
         <form onSubmit={(e) => void handleSave(e)} className="surface p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-ink-100 dark:border-ink-700/80 pb-3">
@@ -465,8 +311,8 @@ export function InventoryPage() {
 
             <div>
               <label className="block text-xs font-medium mb-1">Kategori *</label>
-              <ModernSelect
-                ariaLabel="Kategori"
+              <CustomSelect
+                required
                 value={category}
                 onChange={setCategory}
                 options={CATEGORY_OPTIONS}
@@ -485,7 +331,6 @@ export function InventoryPage() {
             </div>
           </div>
 
-          {/* Baris Qty, UoM, Harga Satuan & Harga Total Otomatis */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div>
               <label className="block text-xs font-medium mb-1">Qty (Jumlah) *</label>
@@ -502,8 +347,8 @@ export function InventoryPage() {
 
             <div>
               <label className="block text-xs font-medium mb-1">UoM (Satuan) *</label>
-              <ModernSelect
-                ariaLabel="UoM (Satuan)"
+              <CustomSelect
+                required
                 value={uom}
                 onChange={setUom}
                 options={UOM_OPTIONS}
@@ -532,7 +377,6 @@ export function InventoryPage() {
             </div>
           </div>
 
-          {/* Serial Number, MAC Address & Status */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div>
               <label className="block text-xs font-medium mb-1">Serial Number (Opsional)</label>
@@ -558,8 +402,7 @@ export function InventoryPage() {
 
             <div>
               <label className="block text-xs font-medium mb-1">Status Stok</label>
-              <ModernSelect
-                ariaLabel="Status Stok"
+              <CustomSelect
                 value={status}
                 onChange={setStatus}
                 options={STATUS_OPTIONS}
@@ -607,7 +450,6 @@ export function InventoryPage() {
         </form>
       )}
 
-      {/* Tabel Daftar Stok & Perangkat */}
       <div className="surface overflow-hidden">
         <div className="p-4 border-b border-ink-100 dark:border-ink-700/80 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -631,21 +473,17 @@ export function InventoryPage() {
               placeholder="Cari nama perangkat, kode, Serial Number, MAC Address, atau kode pelanggan..."
               className="field sm:col-span-6 text-xs"
             />
-            <ModernSelect
-              ariaLabel="Filter Kategori"
+            <CustomSelect
               value={categoryFilter}
               onChange={setCategoryFilter}
               options={CATEGORY_FILTER_OPTIONS}
               className="sm:col-span-3"
-              buttonClassName="text-xs"
             />
-            <ModernSelect
-              ariaLabel="Filter Status"
+            <CustomSelect
               value={statusFilter}
               onChange={setStatusFilter}
               options={STATUS_FILTER_OPTIONS}
               className="sm:col-span-3"
-              buttonClassName="text-xs"
             />
           </form>
         </div>
@@ -745,68 +583,20 @@ export function InventoryPage() {
         </div>
       </div>
 
-      {/* Modal Konfirmasi Hapus */}
-      {deleteTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink-950/55 backdrop-blur-xs"
-          onClick={() => !deleting && setDeleteTarget(null)}
-        >
-          <div
-            className="w-full max-w-md surface p-6 shadow-2xl border border-ink-200/80 dark:border-ink-700/80 space-y-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-semibold text-ink-900 dark:text-ink-100">
-                  Hapus Perangkat / Stok Ini?
-                </h3>
-                <p className="text-xs text-ink-500 mt-1">
-                  Data item dan total valuasinya akan dihapus permanen dari database inventaris.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => setDeleteTarget(null)}
-                className="text-ink-400 hover:text-ink-700"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="surface-muted p-3.5 rounded-xl border border-ink-200/70 dark:border-ink-700/70 space-y-1">
-              <div className="font-semibold text-xs text-ink-800 dark:text-ink-100">
-                {deleteTarget.item_name}
-              </div>
-              <div className="text-[11px] text-ink-500">
-                {deleteTarget.qty} {deleteTarget.uom} × {formatRp(deleteTarget.unit_price)} ={' '}
-                <span className="font-semibold text-ink-700 dark:text-ink-200">
-                  {formatRp(deleteTarget.total_price)}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-ink-100 dark:border-ink-700/80">
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => setDeleteTarget(null)}
-                className="btn-ghost text-xs"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => void executeDelete()}
-                className="btn-danger text-xs"
-              >
-                {deleting ? 'Menghapus...' : 'Ya, Hapus Item'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        tone="danger"
+        title="Hapus Perangkat / Stok Ini?"
+        description={
+          deleteTarget
+            ? `Item '${deleteTarget.item_name}' (${deleteTarget.qty} ${deleteTarget.uom} • ${formatRp(deleteTarget.total_price)}) akan dihapus permanen dari database inventaris.`
+            : ''
+        }
+        confirmLabel="Ya, Hapus Item"
+        busy={deleting}
+        onConfirm={() => void executeDelete()}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }
